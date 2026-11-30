@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import DemoOverlay from "./DemoOverlay";
 
 export const DEMO_CONTENT_ID = "conteudo";
 
@@ -11,6 +12,7 @@ export default function DemoShell({ children }: { children: ReactNode }) {
         Pular para o conteúdo
       </a>
       {children}
+      <DemoOverlay />
     </div>
   );
 }
