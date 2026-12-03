@@ -6,14 +6,16 @@ import { STORE } from "@/components/ferragem/catalog-data";
 
 /**
  * Acesso simples ao painel de pedidos da Total Lar: um login e uma senha, sem cadastro de usuários.
- * Provisório até termos um acesso de verdade. Para trocar sem mexer no código, defina
- * FERRAGEM_ADMIN_USER e FERRAGEM_ADMIN_PASSWORD no servidor.
+ * FERRAGEM_ADMIN_USER e FERRAGEM_ADMIN_PASSWORD ficam no servidor. O painel guarda dados de clientes: em produção,
+ * sem essas variáveis ninguém entra (não existe mais senha padrão no código).
  */
 const COOKIE = "totallar_painel";
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
 
 const user = () => process.env.FERRAGEM_ADMIN_USER || "totallar";
-const password = () => process.env.FERRAGEM_ADMIN_PASSWORD || "total321";
+const password = () => process.env.FERRAGEM_ADMIN_PASSWORD ?? "";
+
+export const panelConfigured = () => password().length > 0;
 
 // Chave sorteada a cada início do servidor: nenhum cookie daqui vale em outro painel, e reiniciar encerra as sessões.
 const globalState = globalThis as typeof globalThis & { __ferragemSessionKey?: Buffer };
@@ -26,7 +28,7 @@ export function checkCredentials(inputUser: string, inputPassword: string) {
   // Compara os dois sempre, para o tempo de resposta não revelar qual deles errou.
   const userOk = matches(inputUser.toLowerCase(), user().toLowerCase());
   const passwordOk = matches(inputPassword, password());
-  return userOk && passwordOk;
+  return panelConfigured() && userOk && passwordOk;
 }
 
 const cookieOptions = () => ({

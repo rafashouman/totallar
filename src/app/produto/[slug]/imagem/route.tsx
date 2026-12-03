@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
-import { PRODUCTS, STORE, discountPercent, getCategory, getProduct, installmentLabel, money } from "@/components/ferragem/catalog-data";
+import { STORE, discountPercent, getCategory, installmentLabel, money } from "@/components/ferragem/catalog-data";
+import { getCatalog, getCatalogProduct, readPhoto } from "@/lib/ferragem-catalog";
 
 const size = { width: 1200, height: 630 };
 
@@ -10,7 +11,8 @@ const size = { width: 1200, height: 630 };
 async function photoDataUrl(image?: string) {
   if (!image?.startsWith("/")) return null;
   try {
-    const file = await readFile(path.join(process.cwd(), "public", image));
+    const file = image.startsWith("/fotos/") ? await readPhoto(image) : await readFile(path.join(process.cwd(), "public", image));
+    if (!file) return null;
     // Foto de produto em fundo branco entra inteira; foto de ambiente preenche o painel.
     // stats() ignora o recorte do pipeline, por isso o canto vira um buffer antes.
     const corner = await sharp(file).extract({ left: 0, top: 0, width: 8, height: 8 }).png().toBuffer();
@@ -26,8 +28,8 @@ async function photoDataUrl(image?: string) {
   }
 }
 
-export function generateStaticParams() {
-  return PRODUCTS.map((product) => ({ slug: product.slug }));
+export async function generateStaticParams() {
+  return (await getCatalog()).map((product) => ({ slug: product.slug }));
 }
 
 /**
@@ -35,7 +37,7 @@ export function generateStaticParams() {
  * Rota própria, e não `opengraph-image`, para a URL ser fixa e a página poder mostrar a mesma imagem.
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const product = getProduct((await params).slug);
+  const product = await getCatalogProduct((await params).slug);
   if (!product) return new Response("Produto não encontrado", { status: 404 });
   const category = getCategory(product.category);
   const off = discountPercent(product);

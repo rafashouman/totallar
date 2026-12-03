@@ -2,16 +2,16 @@
 
 /** Carrinho guardado no navegador do cliente. Sem armazenamento disponível, vale só enquanto a página está aberta. */
 import { useSyncExternalStore } from "react";
-import { ADDRESS_MAX, MAX_QTY, NOTE_MAX, getProduct, type Delivery } from "./catalog-data";
+import { ADDRESS_MAX, CASH_PLAN, MAX_QTY, NOTE_MAX, readPlan, type Delivery, type PayPlan } from "./catalog-data";
 
 export { ADDRESS_MAX, MAX_QTY, NOTE_MAX };
 
 export type CartItem = { slug: string; qty: number };
-type Cart = { items: CartItem[]; note: string; delivery: Delivery };
+type Cart = { items: CartItem[]; note: string; delivery: Delivery; pay: PayPlan };
 
 const KEY = "total-lar-carrinho-v1";
-const NO_DELIVERY: Delivery = { name: "", phone: "", mode: null, street: "", district: "", reference: "", coords: null };
-const EMPTY: Cart = { items: [], note: "", delivery: NO_DELIVERY };
+const NO_DELIVERY: Delivery = { name: "", phone: "", mode: null, cep: "", street: "", number: "", district: "", city: "", reference: "", coords: null };
+const EMPTY: Cart = { items: [], note: "", delivery: NO_DELIVERY, pay: CASH_PLAN };
 
 const text = (value: unknown) => (typeof value === "string" ? value.slice(0, ADDRESS_MAX) : "");
 const coord = (value: unknown, limit: number) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit;
@@ -24,8 +24,11 @@ function readDelivery(data: unknown): Delivery {
     name: text(raw.name),
     phone: text(raw.phone).slice(0, 20),
     mode: raw.mode === "entrega" || raw.mode === "retirada" ? raw.mode : null,
+    cep: text(raw.cep).replace(/\D/g, "").slice(0, 8),
     street: text(raw.street),
+    number: text(raw.number).slice(0, 12),
     district: text(raw.district),
+    city: text(raw.city),
     reference: text(raw.reference),
     coords: c && coord(c.lat, 90) && coord(c.lng, 180) ? { lat: c.lat as number, lng: c.lng as number } : null,
   };
@@ -36,18 +39,19 @@ const listeners = new Set<() => void>();
 
 const validQty = (qty: unknown): qty is number => typeof qty === "number" && Number.isInteger(qty) && qty >= 1 && qty <= MAX_QTY;
 
-/** Descarta o que estiver inválido ou não existir mais no catálogo. */
+/** Descarta o que estiver inválido. Produto que saiu do catálogo some na tela do carrinho (que conhece o catálogo atual). */
 function read(): Cart {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? "null");
     const found = new Map<string, number>();
     for (const item of Array.isArray(data?.items) ? data.items : []) {
-      if (typeof item?.slug === "string" && getProduct(item.slug) && validQty(item.qty)) found.set(item.slug, item.qty);
+      if (typeof item?.slug === "string" && /^[a-z0-9-]{1,80}$/.test(item.slug) && validQty(item.qty)) found.set(item.slug, item.qty);
     }
     return {
       items: [...found].map(([slug, qty]) => ({ slug, qty })),
       note: typeof data?.note === "string" ? data.note.slice(0, NOTE_MAX) : "",
       delivery: readDelivery(data?.delivery),
+      pay: readPlan(data?.pay),
     };
   } catch {
     return EMPTY;
@@ -81,6 +85,9 @@ function subscribe(listener: () => void) {
   };
 }
 
+/** Entrega salva agora, fora do ciclo do React (para completar com os dados da conta). */
+export const currentDelivery = () => snapshot().delivery;
+
 export const useCart = () => useSyncExternalStore(subscribe, snapshot, () => EMPTY);
 
 const noop = () => () => {};
@@ -106,14 +113,23 @@ export function setQuantity(slug: string, qty: number) {
 }
 
 export const setNote = (note: string) => write({ ...snapshot(), note: note.slice(0, NOTE_MAX) });
+export const setPay = (pay: PayPlan) => write({ ...snapshot(), pay: readPlan(pay) });
 
-/** Troca parte da entrega. Mexer na rua ou no bairro apaga a localização do aparelho, que pode não bater mais. */
+/** Troca parte da entrega. Mexer no endereço apaga a localização do aparelho, que pode não bater mais. */
 export function setDelivery(patch: Partial<Delivery>) {
   const cart = snapshot();
-  const touchesAddress = "street" in patch || "district" in patch;
-  const delivery: Delivery = { ...cart.delivery, ...(touchesAddress && !("coords" in patch) ? { coords: null } : {}), ...patch };
-  for (const key of ["name", "phone", "street", "district", "reference"] as const) delivery[key] = delivery[key].slice(0, ADDRESS_MAX);
+  const touchesAddress = ["cep", "street", "number", "district"].some((key) => key in patch);
+  // CEP novo sem endereço junto: a rua salva era do CEP anterior.
+  const otherPlace = patch.cep !== undefined && !("street" in patch) && cart.delivery.cep.length === 8 && patch.cep !== cart.delivery.cep;
+  const delivery: Delivery = { ...cart.delivery, ...(otherPlace ? { street: "", number: "", district: "", city: "" } : {}), ...(touchesAddress && !("coords" in patch) ? { coords: null } : {}), ...patch };
+  for (const key of ["name", "phone", "cep", "street", "number", "district", "city", "reference"] as const) delivery[key] = delivery[key].slice(0, ADDRESS_MAX);
   write({ ...cart, delivery });
+}
+
+/** Tira do carrinho o que saiu do catálogo. */
+export function dropItems(slugs: readonly string[]) {
+  const cart = snapshot();
+  write({ ...cart, items: cart.items.filter((item) => !slugs.includes(item.slug)) });
 }
 
 /** Esvazia os produtos e a observação; o endereço fica salvo para a próxima compra. */

@@ -111,7 +111,18 @@ export type Product = {
   image?: string;
   /** Produto pesado ou volumoso (cimento, argamassa, galão de 18 L…): a entrega dele tem frete. */
   heavy?: boolean;
+  /** Texto longo da página do produto. */
+  description?: string;
+  /** Código de barras (EAN), só números. */
+  barcode?: string;
+  /** Peso em gramas. */
+  weight?: number;
 };
+
+/** O que a lista de produtos precisa: sem ficha técnica e textos longos, para o catálogo grande abrir rápido. */
+export const toCard = ({ slug, name, brand, category, sku, icon, unit, listPrice, cashPrice, cardPrice, summary, badge, image, heavy }: Product): Product => ({
+  slug, name, brand, category, sku, icon, unit, listPrice, cashPrice, cardPrice, summary, badge, image, heavy, specs: [],
+});
 
 // Marcas fictícias. Produtos com foto de fabricante usam a marca que aparece na foto.
 const B = { forte: "Fortex", volt: "Voltaro", aqua: "Aquaplus", cor: "Corlar", obra: "ObraMax", fixa: "Fixabem", verde: "Verdejar" };
@@ -238,9 +249,6 @@ export const PRODUCTS: Product[] = [
     summary: "Plástica com bandeja removível e fecho metálico.", specs: [["Tamanho", "16\" (40 cm)"], ["Bandeja", "Removível"]] },
 ];
 
-export function getProduct(slug: string) {
-  return PRODUCTS.find((product) => product.slug === slug);
-}
 
 export function getCategory(slug: string) {
   return CATEGORIES.find((category) => category.slug === slug);
@@ -277,6 +285,52 @@ export function installmentText(cardPrice: number) {
 
 export const installmentLabel = (product: Product) => installmentText(product.cardPrice);
 
+// ---------- como o cliente quer pagar ----------
+
+/** A loja não cobra pelo site: parcelado é por link de pagamento que ela envia, ou na maquininha. */
+export const PAY_CHOICES = ["avista", "link", "maquininha"] as const;
+export type PayChoice = (typeof PAY_CHOICES)[number];
+export type PayPlan = { choice: PayChoice; installments: number };
+export const CASH_PLAN: PayPlan = { choice: "avista", installments: 1 };
+
+/** Link usado enquanto a loja não cadastra o dela no painel. A página não cobra nada. */
+export const DEMO_PAYMENT_LINK = `${STORE.basePath}/pagamento-demonstracao`;
+
+/** Plano válido para este total no cartão: parcelas dentro do limite; à vista não parcela. */
+export function readPlan(raw: unknown, cardTotal?: number): PayPlan {
+  const r = (raw ?? {}) as { choice?: unknown; installments?: unknown };
+  const choice = PAY_CHOICES.find((option) => option === r.choice) ?? "avista";
+  if (choice === "avista") return CASH_PLAN;
+  const max = cardTotal === undefined ? STORE.maxInstallments : installmentsFor(cardTotal).count;
+  const wanted = Number(r.installments);
+  return { choice, installments: Number.isInteger(wanted) && wanted >= 1 ? Math.min(wanted, max) : max };
+}
+
+export const splitText = (cardTotal: number, installments: number) =>
+  installments > 1 ? `${installments}x de ${money(Math.round(cardTotal / installments))} sem juros` : `1x de ${money(cardTotal)}`;
+
+export const machinePlace = (mode: Delivery["mode"]) => (mode === "retirada" ? "na loja" : "na entrega");
+
+/** Uma frase com a forma de pagamento escolhida. */
+export function planText(plan: PayPlan, totals: { cashTotal: number; cardTotal: number }, mode: Delivery["mode"]) {
+  if (plan.choice === "avista") return `À vista (Pix, dinheiro ou débito): ${money(totals.cashTotal)}`;
+  const how = plan.choice === "link" ? "Cartão por link de pagamento" : `Cartão na maquininha ${machinePlace(mode)}`;
+  return `${how}: ${splitText(totals.cardTotal, plan.installments)} (total ${money(totals.cardTotal)})`;
+}
+
+/** Link aceito: o demonstrativo ou um endereço https. Vazio volta ao demonstrativo; o resto é recusado. */
+export function paymentLinkOf(value: unknown): string | null {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text || text === DEMO_PAYMENT_LINK) return DEMO_PAYMENT_LINK;
+  if (text.length > 500 || /\s/.test(text)) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Link de WhatsApp da loja com mensagem pronta. */
 export function storeWhatsApp(message: string) {
   return `https://wa.me/${STORE.whatsapp}?text=${encodeURIComponent(message)}`;
@@ -287,12 +341,19 @@ export type Delivery = {
   name: string;
   phone: string;
   mode: "entrega" | "retirada" | null;
+  /** Só números. A loja só entrega nos CEPs da área cadastrada. */
+  cep: string;
   street: string;
+  number: string;
   district: string;
+  city: string;
   reference: string;
   /** Localização do aparelho, quando o cliente toca em "Usar minha localização". */
   coords: { lat: number; lng: number } | null;
 };
+
+/** "Rua das Acácias, 120". Pedidos antigos têm o número dentro da rua. */
+export const streetLine = (address: { street: string; number?: string }) => [address.street, address.number].map((part) => part?.trim()).filter(Boolean).join(", ");
 
 /** Frete do pedido: só na entrega e só se houver produto pesado. */
 export function freightFor(lines: { product: Product }[], mode: Delivery["mode"]) {
@@ -302,19 +363,21 @@ export function freightFor(lines: { product: Product }[], mode: Delivery["mode"]
 /** Link do Google Maps: o ponto exato, se o cliente mandou a localização, ou a busca pelo endereço digitado. */
 export function mapsLink(delivery: Delivery) {
   if (delivery.coords) return `https://maps.google.com/?q=${delivery.coords.lat.toFixed(6)},${delivery.coords.lng.toFixed(6)}`;
-  const query = [delivery.street, delivery.district, STORE.mapsRegion].map((part) => part?.trim()).filter(Boolean).join(", ");
+  const query = [streetLine(delivery), delivery.district, delivery.city || STORE.mapsRegion].map((part) => part?.trim()).filter(Boolean).join(", ");
   return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
 }
 
 /** O que falta preencher para a loja conseguir entregar. Vazio = pode enviar. */
 export function deliveryErrors(delivery: Delivery) {
-  const errors: Partial<Record<"name" | "phone" | "mode" | "street" | "district", string>> = {};
+  const errors: Partial<Record<"name" | "phone" | "mode" | "cep" | "street" | "number" | "district", string>> = {};
   if (delivery.name.trim().length < 2) errors.name = "Informe seu nome.";
   const digits = delivery.phone.replace(/\D/g, "");
   if (digits.length < 10 || digits.length > 13) errors.phone = "Informe o WhatsApp com DDD, como (61) 99999-0000.";
   if (!delivery.mode) errors.mode = "Escolha entre entrega no endereço ou retirada na loja.";
   if (delivery.mode === "entrega") {
-    if (delivery.street.trim().length < 5) errors.street = "Informe a rua e o número.";
+    if (!/^\d{8}$/.test(delivery.cep)) errors.cep = "Informe o CEP da entrega.";
+    if (delivery.street.trim().length < 3) errors.street = "Informe a rua ou quadra.";
+    if (!delivery.number.trim()) errors.number = "Informe o número (ou s/n).";
     if (delivery.district.trim().length < 2) errors.district = "Informe o bairro.";
   }
   return errors;
@@ -324,7 +387,7 @@ export function deliveryErrors(delivery: Delivery) {
 const oneLine = (text: string) => text.replace(/\*/g, "").replace(/\s+/g, " ").trim();
 
 /** Pedido com todos os itens do carrinho, para enviar à loja. */
-export function orderMessage(lines: { product: Product; qty: number }[], note: string, delivery: Delivery, code?: string) {
+export function orderMessage(lines: { product: Product; qty: number }[], note: string, delivery: Delivery, code?: string, eta?: string, plan: PayPlan = CASH_PLAN) {
   const freight = freightFor(lines, delivery.mode);
   const cash = lines.reduce((sum, line) => sum + line.product.cashPrice * line.qty, 0) + freight;
   const card = lines.reduce((sum, line) => sum + line.product.cardPrice * line.qty, 0) + freight;
@@ -344,8 +407,10 @@ export function orderMessage(lines: { product: Product; qty: number }[], note: s
     ...(delivery.mode === "entrega" ? [freight ? `Frete (produto pesado): ${money(freight)}` : "Frete: grátis"] : []),
     `*Total à vista no Pix: ${money(cash)}*`,
     `No cartão: ${money(card)}${installments}`,
+    `*Quero pagar:* ${planText(readPlan(plan, card), { cashTotal: cash, cardTotal: card }, delivery.mode)}`,
+    ...(plan.choice === "link" ? ["Aguardo o link de pagamento."] : []),
     "",
-    ...(delivery.mode === "entrega" ? deliveryLines(delivery) : delivery.mode === "retirada" ? pickupLines() : []),
+    ...(delivery.mode === "entrega" ? [...deliveryLines(delivery), ...(eta ? [`Prazo estimado no site: ${oneLine(eta)}`] : [])] : delivery.mode === "retirada" ? pickupLines() : []),
     ...(cleanNote ? ["", `Observação: ${cleanNote}`] : []),
     "",
     delivery.mode === "entrega" ? "Podem confirmar estoque e prazo de entrega?" : "Podem confirmar estoque e quando posso retirar?",
@@ -356,7 +421,8 @@ function deliveryLines(delivery: Delivery) {
   const map = mapsLink(delivery);
   return [
     "*Entregar em:*",
-    `${oneLine(delivery.street)} – ${oneLine(delivery.district)}`,
+    `${oneLine(streetLine(delivery))} – ${oneLine(delivery.district)}${delivery.city.trim() ? `, ${oneLine(delivery.city)}` : ""}`,
+    ...(delivery.cep ? [`CEP: ${delivery.cep.slice(0, 5)}-${delivery.cep.slice(5)}`] : []),
     ...(delivery.reference.trim() ? [`Referência: ${oneLine(delivery.reference)}`] : []),
     ...(map ? [`Mapa${delivery.coords ? " (localização enviada pelo cliente)" : ""}: ${map}`] : []),
   ];

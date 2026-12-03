@@ -1,0 +1,283 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { ImageUp } from "lucide-react";
+import { listFerragemStock } from "@/app/actions/ferragemPainel";
+import { deleteFerragemProduct, saveFerragemProduct, setFerragemProductActive } from "@/app/actions/ferragemProdutos";
+import g from "@/components/gestao/gestao.module.css";
+import { CATEGORIES, discountPercent, installmentText, money, productPath, type Product } from "./catalog-data";
+import { download, normalize } from "./panel-utils";
+import { ProductArt } from "./ProductArt";
+import { ProductImport } from "./ProductImport";
+import { exportCsv } from "./product-csv";
+import { ICON_KEYS, LIMITS, fromInput, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
+import p from "./painel.module.css";
+
+const PAGE = 60;
+
+const FILTERS = [
+  { id: "ativos", label: "Na loja" },
+  { id: "inativos", label: "Fora da loja" },
+  { id: "sem-foto", label: "Sem foto" },
+  { id: "todos", label: "Todos" },
+] as const;
+
+const categoryName = new Map(CATEGORIES.map((category) => [category.slug, category.name]));
+type Editing = { mode: "novo" | "editar"; input: ProductInput; errors: FieldErrors };
+
+/** Cadastro de produtos pelo lojista: lista, busca, criar, editar, duplicar e tirar da loja. */
+export function ProdutosAdmin({ products, reload, onExpired }: {
+  products: readonly AdminProduct[] | null;
+  reload: () => Promise<void>;
+  onExpired: () => void;
+}) {
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("ativos");
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const [stock, setStock] = useState({ qty: "", min: "" });
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const list = products ?? [];
+  const terms = normalize(query).split(/\s+/).filter(Boolean);
+  const shown = list.filter((product) => {
+    if (filter === "ativos" && !product.active) return false;
+    if (filter === "inativos" && product.active) return false;
+    if (filter === "sem-foto" && product.image) return false;
+    const haystack = normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""} ${categoryName.get(product.category) ?? ""}`);
+    return terms.every((term) => haystack.includes(term));
+  });
+
+  function startNew(base?: AdminProduct) {
+    const input = toInput(base);
+    if (base) { input.name = `${base.name} (cópia)`; input.slug = ""; input.sku = ""; }
+    setEditing({ mode: "novo", input, errors: {} });
+    setStock({ qty: "", min: "" });
+    setImporting(false);
+    setNotice("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function update<K extends keyof ProductInput>(key: K, value: ProductInput[K]) {
+    setEditing((current) => current && { ...current, input: { ...current.input, [key]: value }, errors: { ...current.errors, [key]: undefined } });
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!editing) return;
+    const input = { ...editing.input, slug: editing.input.slug || slugify(editing.input.name) };
+    const check = fromInput(input);
+    if (!check.product) { setEditing({ ...editing, input, errors: check.errors }); return; }
+    setBusy("form");
+    try {
+      const result = await saveFerragemProduct(input, editing.mode === "novo", stock);
+      if (result.ok) {
+        setNotice(`${check.product.name} ${editing.mode === "novo" ? "cadastrado e já está na loja" : "atualizado na loja"}.`);
+        setEditing(null);
+        await reload();
+        return;
+      }
+      if (result.reason === "expirou") { onExpired(); return; }
+      if (result.reason === "sumiu") { setNotice("Esse produto não existe mais. Atualize a lista."); return; }
+      setEditing({ ...editing, input, errors: result.errors ?? {} });
+      if (result.message) setNotice(result.message);
+    } catch {
+      setNotice("Não foi possível salvar. Confira a internet e tente de novo.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.set("foto", file);
+      const response = await fetch("/painel/foto", { method: "POST", body });
+      const answer = (await response.json().catch(() => ({}))) as { path?: string; error?: string };
+      if (response.status === 401) { onExpired(); return; }
+      if (answer.path) update("image", answer.path);
+      else setEditing((current) => current && { ...current, errors: { ...current.errors, image: answer.error ?? "A foto não foi enviada. Tente de novo." } });
+    } catch {
+      setEditing((current) => current && { ...current, errors: { ...current.errors, image: "Sem conexão. Tente de novo." } });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function remove(product: AdminProduct) {
+    if (!window.confirm(`Apagar ${product.name} do cadastro? Não dá para desfazer. Os pedidos e as vendas antigas continuam.`)) return;
+    setBusy(product.slug);
+    setNotice("");
+    try {
+      const result = await deleteFerragemProduct(product.slug);
+      if (result === "expirou") { onExpired(); return; }
+      setNotice(result === "ok" ? `${product.name} foi apagado.` : "Esse produto não existe mais.");
+      await reload();
+    } catch {
+      setNotice("Não foi possível apagar. Tente de novo.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function exportAll() {
+    setNotice("");
+    try {
+      const snapshot = await listFerragemStock();
+      if (!snapshot) { onExpired(); return; }
+      download("produtos.csv", exportCsv(list, new Map(snapshot.levels.map((level) => [level.key, level]))));
+    } catch {
+      setNotice("Não foi possível exportar. Tente de novo.");
+    }
+  }
+
+  async function toggle(product: AdminProduct) {
+    setBusy(product.slug);
+    setNotice("");
+    try {
+      const result = await setFerragemProductActive(product.slug, !product.active);
+      if (result === "expirou") { onExpired(); return; }
+      setNotice(result === "ok" ? `${product.name} ${product.active ? "saiu da loja" : "voltou para a loja"}.` : "Esse produto não existe mais.");
+      await reload();
+    } catch {
+      setNotice("Não foi possível alterar. Tente de novo.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const err = (key: keyof ProductInput) => editing?.errors[key] && <span className={g.fieldError}>{editing.errors[key]}</span>;
+  const preview = editing ? fromInput({ ...editing.input, slug: editing.input.slug || slugify(editing.input.name) }).product : null;
+
+  // Só o que o desenho usa: a foto aparece mesmo com o resto do formulário incompleto.
+  const art = { slug: "", ...editing?.input, image: editing?.input.image || undefined } as unknown as Product;
+
+  return (
+    <section className={g.module} aria-labelledby="gestao-produtos">
+      <div className={g.moduleHead}>
+        <div>
+          <h2 id="gestao-produtos" className={g.title}>Seus produtos</h2>
+          <p className={g.sub}>Preço, nome, foto e categoria que você salva aqui aparecem na loja na próxima visita do cliente. Produto fora da loja não some dos pedidos antigos.</p>
+        </div>
+        <div className={g.formActions}>
+          <button type="button" className={g.ghost} aria-expanded={importing} disabled={!products} onClick={() => { setImporting(!importing); setEditing(null); }}>Cadastrar por arquivo (.csv)</button>
+          <button type="button" className={g.primary} onClick={() => startNew()}>+ Novo produto</button>
+        </div>
+      </div>
+
+      <dl className={g.kpis}>
+        <div><dt>Na loja</dt><dd>{list.filter((p) => p.active).length}</dd><span>visíveis para o cliente</span></div>
+        <div><dt>Fora da loja</dt><dd>{list.filter((p) => !p.active).length}</dd><span>guardados no cadastro</span></div>
+        <div><dt>Em oferta</dt><dd>{list.filter((p) => p.active && discountPercent(p) > 0).length}</dd><span>com preço &quot;de&quot;</span></div>
+        <div><dt>Sem foto</dt><dd>{list.filter((p) => p.active && !p.image).length}</dd><span>mostram o ícone</span></div>
+      </dl>
+
+      {importing && products && <ProductImport products={products} reload={reload} onExpired={onExpired} onExport={exportAll} />}
+
+      {editing && (
+        <form className={g.productForm} onSubmit={save} noValidate>
+          <h3>{editing.mode === "novo" ? "Novo produto" : `Editar · ${editing.input.name}`}</h3>
+          <div className={g.formGrid}>
+            <label className={g.wide}>Nome<input value={editing.input.name} maxLength={LIMITS.name} required onChange={(e) => update("name", e.target.value)} />{err("name")}</label>
+            <label>Código (SKU)<input value={editing.input.sku} maxLength={20} disabled={editing.mode === "editar"} onChange={(e) => update("sku", e.target.value.toUpperCase())} placeholder="FM-1010" />{err("sku")}</label>
+            <label>Link do produto
+              <input value={editing.input.slug || slugify(editing.input.name)} disabled={editing.mode === "editar"} onChange={(e) => update("slug", slugify(e.target.value))} />
+              <small>{editing.mode === "editar" ? "O link não muda depois de publicado." : "Gerado pelo nome; pode ajustar antes de salvar."}</small>{err("slug")}
+            </label>
+            <label>Marca<input value={editing.input.brand} maxLength={LIMITS.brand} onChange={(e) => update("brand", e.target.value)} />{err("brand")}</label>
+            <label>Categoria
+              <select value={editing.input.category} onChange={(e) => update("category", e.target.value)}>
+                {CATEGORIES.map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}
+              </select>{err("category")}
+            </label>
+            <label>Ícone (sem foto)
+              <select value={editing.input.icon} onChange={(e) => update("icon", e.target.value)}>
+                {ICON_KEYS.map((icon) => <option key={icon} value={icon}>{icon}</option>)}
+              </select>{err("icon")}
+            </label>
+            <label>Unidade<input value={editing.input.unit} maxLength={LIMITS.unit} onChange={(e) => update("unit", e.target.value)} placeholder="unidade, kit, rolo, saco" /></label>
+            <label>Preço &quot;de&quot; (opcional)<input inputMode="decimal" value={editing.input.listPrice} onChange={(e) => update("listPrice", e.target.value)} placeholder="59,90" />{err("listPrice")}</label>
+            <label>À vista (Pix)<input inputMode="decimal" value={editing.input.cashPrice} onChange={(e) => update("cashPrice", e.target.value)} placeholder="44,90" />{err("cashPrice")}</label>
+            <label>Total no cartão<input inputMode="decimal" value={editing.input.cardPrice} onChange={(e) => update("cardPrice", e.target.value)} placeholder="47,90" />{err("cardPrice")}</label>
+            <label>Selo (opcional)<input value={editing.input.badge} maxLength={LIMITS.badge} onChange={(e) => update("badge", e.target.value)} placeholder="Oferta, Mais procurado" /></label>
+            <div className={`${g.wide} ${p.photoField}`}>
+              <div className={p.photoPreview}><ProductArt product={art} /></div>
+              <div>
+                <label className={p.photoButton}>
+                  <ImageUp size={18} aria-hidden="true" />{uploading ? "Enviando…" : editing.input.image ? "Trocar foto" : "Enviar foto"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={uploading} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+                {editing.input.image && <button type="button" className={g.ghost} onClick={() => update("image", "")}>Tirar foto</button>}
+                <small>JPG, PNG ou WebP, até 12 MB. O site ajusta o tamanho sozinho. Sem foto, aparece o ícone.</small>
+                {err("image")}
+              </div>
+            </div>
+            <label>Custo (só a loja vê)<input inputMode="decimal" value={editing.input.costPrice} onChange={(e) => update("costPrice", e.target.value)} placeholder="22,00" /><small>Usado na margem do painel de vendas.</small>{err("costPrice")}</label>
+            <label>Peso em kg (opcional)<input inputMode="decimal" value={editing.input.weight} onChange={(e) => update("weight", e.target.value)} placeholder="1,5" />{err("weight")}</label>
+            <label>Código de barras (opcional)<input inputMode="numeric" maxLength={14} value={editing.input.barcode} onChange={(e) => update("barcode", e.target.value)} />{err("barcode")}</label>
+            {editing.mode === "novo" && (
+              <>
+                <label>Estoque inicial (opcional)<input inputMode="numeric" maxLength={5} value={stock.qty} onChange={(e) => setStock({ ...stock, qty: e.target.value.replace(/\D/g, "") })} /></label>
+                <label>Estoque mínimo (opcional)<input inputMode="numeric" maxLength={5} value={stock.min} onChange={(e) => setStock({ ...stock, min: e.target.value.replace(/\D/g, "") })} /></label>
+              </>
+            )}
+            <label className={g.wide}>Resumo<textarea rows={2} value={editing.input.summary} maxLength={LIMITS.summary} onChange={(e) => update("summary", e.target.value)} />{err("summary")}</label>
+            <label className={g.wide}>Descrição completa (opcional)<textarea rows={4} value={editing.input.description} maxLength={LIMITS.description} onChange={(e) => update("description", e.target.value)} />{err("description")}</label>
+            <label className={g.wide}>Especificações (uma por linha, &quot;Nome: valor&quot;)<textarea rows={4} value={editing.input.specs} onChange={(e) => update("specs", e.target.value)} placeholder={"Peso: 23 g\nCura: 10 min"} />{err("specs")}</label>
+            <label className={g.check}><input type="checkbox" checked={editing.input.heavy} onChange={(e) => update("heavy", e.target.checked)} />Produto pesado ou volumoso (cobra o frete da entrega)</label>
+          </div>
+          {preview && <p className={g.sub}>Na loja: <b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
+          <div className={g.formActions}>
+            <button type="submit" className={g.primary} disabled={busy === "form" || uploading}>{busy === "form" ? "Salvando…" : "Salvar na loja"}</button>
+            <button type="button" className={g.ghost} onClick={() => setEditing(null)}>Cancelar</button>
+          </div>
+        </form>
+      )}
+
+      <div className={g.toolbar}>
+        <div className={g.segmented} role="group" aria-label="Filtrar produtos">
+          {FILTERS.map((option) => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => { setFilter(option.id); setLimit(PAGE); }}>{option.label}</button>)}
+        </div>
+        <label className={g.search}>
+          <span className={g.srOnly}>Buscar produto</span>
+          <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} placeholder="Nome, código, marca ou categoria" autoComplete="off" />
+        </label>
+      </div>
+      <p className={g.notice} role="status">{notice}</p>
+      {!products && <p className={g.empty}>Carregando os produtos…</p>}
+
+      {products && (
+        <div className={g.tableWrap}>
+          <table className={g.table}>
+            <caption className={g.srOnly}>Produtos cadastrados</caption>
+            <thead><tr><th scope="col">Produto</th><th scope="col">À vista</th><th scope="col">Cartão</th><th scope="col">Situação</th><th scope="col"><span className={g.srOnly}>Ações</span></th></tr></thead>
+            <tbody>
+              {shown.length === 0 && <tr><td colSpan={5} className={g.empty}>Nenhum produto com esse filtro.</td></tr>}
+              {shown.slice(0, limit).map((product) => (
+                <tr key={product.slug} data-state={product.active ? "ok" : "sem-controle"}>
+                  <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category)} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}</small></th>
+                  <td className={g.num}>{money(product.cashPrice)}{product.listPrice ? <small className={g.strike}>{money(product.listPrice)}</small> : null}</td>
+                  <td>{installmentText(product.cardPrice)}</td>
+                  <td><span className={g.badge} data-state={product.active ? "ok" : "sem-controle"}>{product.active ? "Na loja" : "Fora da loja"}</span></td>
+                  <td className={g.actions}>
+                    <button type="button" onClick={() => { setEditing({ mode: "editar", input: toInput(product), errors: {} }); setImporting(false); setNotice(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Editar</button>
+                    <button type="button" onClick={() => startNew(product)}>Duplicar</button>
+                    <button type="button" disabled={busy === product.slug} onClick={() => toggle(product)}>{product.active ? "Tirar da loja" : "Voltar para a loja"}</button>
+                    {!product.active && <button type="button" disabled={busy === product.slug} onClick={() => remove(product)}>Apagar</button>}
+                    {product.active && <a href={productPath(product)} target="_blank" rel="noopener noreferrer">Ver</a>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {shown.length > limit && <p><button type="button" className={g.ghost} onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({shown.length - limit})</button></p>}
+    </section>
+  );
+}

@@ -5,7 +5,7 @@
  * página não afirmam o que outros clientes viram ou compraram. Quando houver dados, troque o conteúdo
  * de `goesWith()` pelo resultado medido; só então use títulos como "Quem viu isto também viu".
  */
-import { PRODUCTS, getProduct, type Product } from "./catalog-data";
+import type { Product } from "./catalog-data";
 
 /** O que costuma ser necessário junto, do mais para o menos importante. */
 const GOES_WITH: Record<string, string[]> = {
@@ -78,27 +78,29 @@ const GOES_WITH: Record<string, string[]> = {
   "caixa-ferramentas-16": ["martelo-unha-27mm", "jogo-chaves-fenda-philips-6", "alicate-universal-8", "trena-5m"],
 };
 
-const found = (slugs: string[]) => slugs.map(getProduct).filter((product): product is Product => Boolean(product));
+/** Sugestões só mostram produtos ativos no catálogo atual. */
+const found = (slugs: string[], catalog: readonly Product[]) =>
+  slugs.map((slug) => catalog.find((product) => product.slug === slug)).filter((product): product is Product => Boolean(product));
 
 /** Produtos que completam o serviço de quem está vendo `slug`. */
-export function goesWith(slug: string) {
-  return found(GOES_WITH[slug] ?? []).slice(0, 4);
+export function goesWith(slug: string, catalog: readonly Product[]) {
+  return found(GOES_WITH[slug] ?? [], catalog).slice(0, 4);
 }
 
 /** Outros da mesma categoria, a partir do seguinte na lista, sem repetir o que já está em `skip`. */
-export function similarTo(product: Product, skip: Product[] = []) {
-  const category = PRODUCTS.filter((item) => item.category === product.category);
+export function similarTo(product: Product, catalog: readonly Product[], skip: Product[] = []) {
+  const category = catalog.filter((item) => item.category === product.category);
   const start = category.findIndex((item) => item.slug === product.slug);
   return [...category.slice(start + 1), ...category.slice(0, start)].filter((item) => !skip.includes(item)).slice(0, 4);
 }
 
 /** Complementos do carrinho inteiro: o que combina com mais itens (e vem antes em cada lista) aparece primeiro. */
-export function forCart(slugs: string[]) {
+export function forCart(slugs: string[], catalog: readonly Product[]) {
   const score = new Map<string, number>();
   for (const slug of slugs) {
     (GOES_WITH[slug] ?? []).forEach((other, index) => {
       if (!slugs.includes(other)) score.set(other, (score.get(other) ?? 0) + 10 - index);
     });
   }
-  return found([...score].sort((a, b) => b[1] - a[1]).map(([slug]) => slug)).slice(0, 4);
+  return found([...score].sort((a, b) => b[1] - a[1]).map(([slug]) => slug), catalog).slice(0, 4);
 }

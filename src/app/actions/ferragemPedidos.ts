@@ -1,18 +1,18 @@
 "use server";
 
-import { randomInt } from "node:crypto";
 import { headers } from "next/headers";
-import { getDb } from "@/lib/mongodb";
+import { getCatalog } from "@/lib/ferragem-catalog";
+import { currentCustomer } from "@/lib/customer-auth";
+import { quoteDelivery } from "@/lib/delivery-settings";
+import { newCode, openRetention, orders } from "@/lib/orders";
 import {
-  ADDRESS_MAX, MAX_QTY, NOTE_MAX, STORE, deliveryErrors, freightFor, getProduct, mapsLink, orderMessage, storeWhatsApp, type Delivery,
+  ADDRESS_MAX, MAX_QTY, NOTE_MAX, deliveryErrors, freightFor, mapsLink, orderMessage, readPlan, storeWhatsApp, type Delivery, type Product,
 } from "@/components/ferragem/catalog-data";
+import { forCart } from "@/components/ferragem/suggestions";
 
 const MAX_LINES = 80;
 const RATE_LIMIT = 8;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
-// Sem 0/O e 1/I, para o código ser ditado sem confusão.
-const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 const attempts = new Map<string, number[]>();
 
@@ -25,8 +25,6 @@ function rateLimited(ip: string) {
   return recent.length > RATE_LIMIT;
 }
 
-const newCode = () => `TL-${Array.from({ length: 5 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("")}`;
-
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 function parseDelivery(value: unknown): Delivery {
@@ -38,8 +36,11 @@ function parseDelivery(value: unknown): Delivery {
     name: text(raw.name, ADDRESS_MAX),
     phone: text(raw.phone, 20),
     mode: raw.mode === "entrega" || raw.mode === "retirada" ? raw.mode : null,
+    cep: text(raw.cep, 9).replace(/\D/g, "").slice(0, 8),
     street: text(raw.street, ADDRESS_MAX),
+    number: text(raw.number, 12),
     district: text(raw.district, ADDRESS_MAX),
+    city: text(raw.city, ADDRESS_MAX),
     reference: text(raw.reference, ADDRESS_MAX),
     coords: c && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null,
   };
@@ -56,6 +57,7 @@ export async function sendFerragemOrder(input: {
   items: unknown;
   note: unknown;
   delivery: unknown;
+  pay: unknown;
   website: string;
 }): Promise<FerragemOrderResult> {
   const invalid = { ok: false as const, error: "Não conseguimos ler o pedido. Atualize a página e tente de novo." };
@@ -65,9 +67,11 @@ export async function sendFerragemOrder(input: {
   if (typeof input.requestId !== "string" || !/^[a-z0-9-]{10,64}$/.test(input.requestId)) return invalid;
   if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > MAX_LINES) return invalid;
 
-  const lines = [];
+  // Preço e disponibilidade vêm do catálogo cadastrado pela loja (com o arquivo do código como plano B).
+  const catalog = await getCatalog();
+  const lines: { product: Product; qty: number }[] = [];
   for (const item of input.items as { slug?: unknown; qty?: unknown }[]) {
-    const product = typeof item?.slug === "string" ? getProduct(item.slug) : undefined;
+    const product = typeof item?.slug === "string" ? catalog.find((entry) => entry.slug === item.slug) : undefined;
     const qty = Number(item?.qty);
     if (!product || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) {
       return { ok: false, error: "Um produto do carrinho mudou no catálogo. Remova e adicione de novo." };
@@ -78,7 +82,19 @@ export async function sendFerragemOrder(input: {
   const delivery = parseDelivery(input.delivery);
   if (Object.keys(deliveryErrors(delivery)).length) return { ok: false, error: "Confira seus dados e a forma de receber." };
   const note = text(input.note, NOTE_MAX);
-  const fallback = storeWhatsApp(orderMessage(lines, note, delivery));
+  // A área de entrega vale no servidor: o navegador só antecipa o aviso.
+  let eta = "";
+  if (delivery.mode === "entrega") {
+    const quote = await quoteDelivery(delivery.cep);
+    if (quote.status === "fora") return { ok: false, error: "Ainda não entregamos neste CEP. Escolha retirar na loja ou fale com a gente pelo WhatsApp." };
+    if (quote.status !== "ok") return { ok: false, error: "Não achamos esse CEP. Confira os números da entrega." };
+    eta = quote.eta.label;
+  }
+  const freight = freightFor(lines, delivery.mode);
+  const cashTotal = lines.reduce((sum, line) => sum + line.product.cashPrice * line.qty, 0) + freight;
+  const cardTotal = lines.reduce((sum, line) => sum + line.product.cardPrice * line.qty, 0) + freight;
+  const pay = readPlan(input.pay, cardTotal);
+  const fallback = storeWhatsApp(orderMessage(lines, note, delivery, undefined, eta, pay));
 
   const requestHeaders = await headers();
   const ip = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || requestHeaders.get("x-real-ip") || "unknown";
@@ -86,52 +102,67 @@ export async function sendFerragemOrder(input: {
     return { ok: false, error: "Muitos pedidos em pouco tempo. Envie direto pelo WhatsApp.", url: fallback };
   }
 
-  const freight = freightFor(lines, delivery.mode);
-  const cashTotal = lines.reduce((sum, line) => sum + line.product.cashPrice * line.qty, 0) + freight;
-  const cardTotal = lines.reduce((sum, line) => sum + line.product.cardPrice * line.qty, 0) + freight;
-
   try {
-    const db = await getDb();
+    const customer = await currentCustomer().catch(() => null);
     const now = Date.now();
     // O mesmo `requestId` (toque repetido, rede que caiu na volta) não cria um segundo pedido.
-    const saved = await db.collection("ferragem_pedidos").findOneAndUpdate(
+    const saved = await (await orders()).findOneAndUpdate(
       { requestId: input.requestId },
       {
         $setOnInsert: {
           requestId: input.requestId,
           code: newCode(),
+          version: 0,
+          origin: "site",
+          ...(customer ? { customerId: customer._id } : {}),
           items: lines.map(({ product, qty }) => ({
             slug: product.slug,
             sku: product.sku,
             name: product.name,
             qty,
             cashPrice: product.cashPrice,
+            cardPrice: product.cardPrice,
             heavy: Boolean(product.heavy),
           })),
-          customer: { name: delivery.name, phone: delivery.phone },
-          mode: delivery.mode,
+          customer: { name: delivery.name, phone: delivery.phone, email: customer?.email ?? "" },
+          mode: delivery.mode as "entrega" | "retirada",
           address:
             delivery.mode === "entrega"
-              ? { street: delivery.street, district: delivery.district, reference: delivery.reference, coords: delivery.coords, map: mapsLink(delivery) }
+              ? {
+                  cep: delivery.cep, street: delivery.street, number: delivery.number, district: delivery.district, city: delivery.city,
+                  reference: delivery.reference, coords: delivery.coords, map: mapsLink(delivery),
+                }
               : null,
           note,
+          eta,
+          pay,
           freight,
+          discount: 0,
           cashTotal,
           cardTotal,
           status: "novo",
           panelNote: "",
           history: [{ status: "novo", at: new Date(now) }],
           createdAt: new Date(now),
-          deleteAfter: new Date(now + STORE.retentionDays * DAY_IN_MS),
+          deleteAfter: openRetention(now),
         },
       },
       { upsert: true, returnDocument: "after" },
     );
     if (!saved) throw new Error("Order was not returned after upsert.");
     const code = String(saved.code);
-    return { ok: true, code, url: storeWhatsApp(orderMessage(lines, note, delivery, code)) };
+    return { ok: true, code, url: storeWhatsApp(orderMessage(lines, note, delivery, code, eta, pay)) };
   } catch (error) {
     console.error("Could not save the hardware store order.", error);
     return { ok: false, error: "Não conseguimos registrar o pedido agora, mas você ainda pode enviá-lo pelo WhatsApp.", url: fallback };
   }
+}
+
+/** Produtos do carrinho com o preço de agora, e o que combina com eles. Produto que saiu da loja não volta na lista. */
+export async function loadCart(slugs: unknown): Promise<{ products: Product[]; suggestions: Product[] }> {
+  const wanted = (Array.isArray(slugs) ? slugs : []).filter((slug): slug is string => typeof slug === "string").slice(0, MAX_LINES);
+  const catalog = await getCatalog();
+  const bySlug = new Map(catalog.map((product) => [product.slug, product]));
+  const products = wanted.flatMap((slug) => bySlug.get(slug) ?? []);
+  return { products, suggestions: wanted.length ? forCart(wanted, catalog) : catalog.filter((product) => product.badge).slice(0, 4) };
 }

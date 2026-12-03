@@ -1,23 +1,27 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, CircleCheckBig, LocateFixed, MapPin, MessageCircle, Store, Truck, Weight } from "lucide-react";
-import { sendFerragemOrder } from "@/app/actions/ferragemPedidos";
+import { Check, CircleCheckBig, LocateFixed, MapPin, MessageCircle, Store, Truck, UserRound, Weight } from "lucide-react";
+import { minhaConta } from "@/app/actions/conta";
+import { loadCart, sendFerragemOrder } from "@/app/actions/ferragemPedidos";
+import { AddressFields } from "./AddressFields";
+import { accountHint } from "./account-hint";
 import {
-  PRODUCTS, STORE, deliveryErrors, freightFor, getProduct, installmentText, mapsLink, money, orderMessage, productPath, storeWhatsApp,
+  STORE, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, storeWhatsApp, type Product,
 } from "./catalog-data";
-import { ADDRESS_MAX, NOTE_MAX, clearCart, setDelivery, setNote, setQuantity, useCart, useHydrated } from "./cart-store";
+import { ADDRESS_MAX, NOTE_MAX, clearCart, currentDelivery, dropItems, setDelivery, setNote, setPay, setQuantity, useCart, useHydrated } from "./cart-store";
+import type { DeliveryQuote } from "./delivery";
+import { PaymentChoice } from "./PaymentChoice";
 import { ProductArt } from "./ProductArt";
 import { ProductRow } from "./ProductRow";
 import { QuantityStepper } from "./QuantityStepper";
-import { forCart } from "./suggestions";
 import s from "./ferragem.module.css";
 
 type Locating = "idle" | "busy" | "denied" | "unavailable";
 
 export function CartView() {
-  const { items, note, delivery } = useCart();
+  const { items, note, delivery, pay } = useCart();
   const hydrated = useHydrated();
   const [showErrors, setShowErrors] = useState(false);
   const [locating, setLocating] = useState<Locating>("idle");
@@ -26,9 +30,64 @@ export function CartView() {
   const [website, setWebsite] = useState("");
   const [done, setDone] = useState<{ code?: string; url: string; error?: string; opened: boolean } | null>(null);
   const attempt = useRef<{ id: string; key: string } | null>(null);
-  const lines = items.map((item) => ({ product: getProduct(item.slug)!, qty: item.qty }));
+  const [catalog, setCatalog] = useState<Map<string, Product> | null>(null);
+  const [suggestions, setSuggestions] = useState<Product[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
+  const [dropped, setDropped] = useState(false);
+  const slugs = items.map((item) => item.slug).join(",");
+  const lines = items.flatMap((item) => {
+    const product = catalog?.get(item.slug);
+    return product ? [{ product, qty: item.qty }] : [];
+  });
 
-  if (!hydrated) {
+  // Preço e disponibilidade de agora. Roda de novo quando entra ou sai um produto.
+  useEffect(() => {
+    if (!hydrated) return;
+    let alive = true;
+    const wanted = slugs ? slugs.split(",") : [];
+    loadCart(wanted)
+      .then((result) => {
+        if (!alive) return;
+        setCatalog(new Map(result.products.map((product) => [product.slug, product])));
+        setSuggestions(result.suggestions);
+        setFailed(false);
+        const gone = wanted.filter((slug) => !result.products.some((product) => product.slug === slug));
+        if (gone.length) { setDropped(true); dropItems(gone); }
+      })
+      .catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [hydrated, slugs, retry]);
+
+  // Quem está logado não digita de novo: completa só o que estiver vazio.
+  useEffect(() => {
+    if (!hydrated || !accountHint()) return;
+    let alive = true;
+    minhaConta().then((account) => {
+      if (!alive || !account) return;
+      const now = currentDelivery();
+      const a = account.address;
+      setDelivery({
+        ...(now.name ? {} : { name: account.name }),
+        ...(now.phone ? {} : { phone: account.phone }),
+        ...(now.street || (now.cep && now.cep !== a.cep) || !a.cep ? {} : a),
+      });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [hydrated]);
+
+  if (hydrated && failed && !catalog && items.length > 0) {
+    return (
+      <div className={s.cartEmpty}>
+        <h1 className={s.cartTitle}>Seu carrinho</h1>
+        <p role="alert">Não conseguimos abrir os produtos agora. Seu carrinho está salvo neste aparelho.</p>
+        <button type="button" className={s.primary} onClick={() => setRetry(retry + 1)}>Tentar de novo</button>
+      </div>
+    );
+  }
+
+  if (!hydrated || (!done && items.length > 0 && !lines.length)) {
     return (
       <div className={s.cartEmpty}>
         <h1 className={s.cartTitle}>Seu carrinho</h1>
@@ -66,7 +125,7 @@ export function CartView() {
           <p>Adicione produtos do catálogo e envie tudo de uma vez para a loja.</p>
           <Link href={STORE.basePath || "/"} className={s.primary}>Ver o catálogo</Link>
         </div>
-        <ProductRow id="destaques" title="Destaques do catálogo" products={PRODUCTS.filter((product) => product.badge).slice(0, 4)} />
+        <ProductRow id="destaques" title="Destaques do catálogo" products={suggestions} />
       </>
     );
   }
@@ -77,8 +136,12 @@ export function CartView() {
   const cashTotal = cashItems + freight;
   const cardTotal = lines.reduce((sum, line) => sum + line.product.cardPrice * line.qty, 0) + freight;
   const units = lines.reduce((sum, line) => sum + line.qty, 0);
+  const plan = readPlan(pay, cardTotal);
   const errors = deliveryErrors(delivery);
-  const blocked = Object.keys(errors).length > 0;
+  const address = { cep: delivery.cep, street: delivery.street, number: delivery.number, district: delivery.district, city: delivery.city, reference: delivery.reference };
+  const outside = delivery.mode === "entrega" && !errors.cep && (quote?.status === "fora" || quote?.status === "inexistente") && quote.cep === delivery.cep;
+  const eta = delivery.mode === "entrega" && quote?.status === "ok" && quote.cep === delivery.cep ? quote.eta.label : "";
+  const blocked = Object.keys(errors).length > 0 || outside;
   const map = delivery.mode === "entrega" ? mapsLink(delivery) : null;
   const show = (key: keyof typeof errors) => (showErrors ? errors[key] : undefined);
 
@@ -87,20 +150,15 @@ export function CartView() {
     setFormError("");
     if (blocked) {
       setShowErrors(true);
-      const first = errors.name
-        ? "cliente-nome"
-        : errors.phone
-          ? "cliente-whatsapp"
-          : errors.mode
-            ? "entrega-modo-entrega"
-            : errors.street
-              ? "entrega-rua"
-              : "entrega-bairro";
+      const first = errors.name ? "cliente-nome"
+        : errors.phone ? "cliente-whatsapp"
+        : errors.mode ? "entrega-modo-entrega"
+        : `entrega-${outside ? "cep" : (["cep", "street", "number", "district"] as const).find((key) => errors[key]) ?? "cep"}`;
       document.getElementById(first)?.focus();
       return;
     }
     // Mesmo pedido (toque repetido) usa o mesmo id e não grava duas vezes; se o carrinho mudou, é pedido novo.
-    const key = JSON.stringify({ items, note, delivery });
+    const key = JSON.stringify({ items, note, delivery, plan });
     if (!attempt.current || attempt.current.key !== key) attempt.current = { id: crypto.randomUUID(), key };
     // A aba abre já no toque: aberta depois da espera, o navegador do celular bloqueia.
     const tab = window.open("", "_blank");
@@ -111,7 +169,7 @@ export function CartView() {
     };
     setSending(true);
     try {
-      const result = await sendFerragemOrder({ requestId: attempt.current.id, items, note, delivery, website });
+      const result = await sendFerragemOrder({ requestId: attempt.current.id, items, note, delivery, pay: plan, website });
       if (result.ok) {
         setDone({ code: result.code, url: result.url, opened: go(result.url) });
         attempt.current = null;
@@ -123,7 +181,7 @@ export function CartView() {
         setFormError(result.error);
       }
     } catch {
-      const url = storeWhatsApp(orderMessage(lines, note, delivery));
+      const url = storeWhatsApp(orderMessage(lines, note, delivery, undefined, eta, plan));
       setDone({ url, error: "Sem conexão com a loja agora: o pedido não ficou registrado, mas você pode enviá-lo pelo WhatsApp.", opened: go(url) });
     } finally {
       setSending(false);
@@ -149,6 +207,7 @@ export function CartView() {
   return (
     <>
       <h1 className={s.cartTitle}>Seu carrinho</h1>
+      {dropped && <p className={s.placedWarn} role="status">Um produto saiu do catálogo e foi tirado do seu carrinho.</p>}
 
       <div className={s.cart}>
         <ul className={s.cartList}>
@@ -174,6 +233,14 @@ export function CartView() {
 
         <section className={s.checkout} aria-labelledby="resumo-pedido">
           <h2 id="resumo-pedido">Resumo do pedido</h2>
+          {accountHint() ? (
+            <p className={s.accountLine}><UserRound size={16} aria-hidden="true" /><span>Comprando como {accountHint()}. <Link href="/conta">Ver minha conta</Link></span></p>
+          ) : (
+            <p className={s.accountLine}>
+              <UserRound size={16} aria-hidden="true" />
+              <span><Link href="/entrar?volta=/carrinho">Entre</Link> ou <Link href="/cadastro?volta=/carrinho">crie sua conta</Link> para acompanhar o pedido. Dá para comprar sem conta.</span>
+            </p>
+          )}
 
           <div className={s.shipTo}>
             <div className={s.addressField}>
@@ -232,43 +299,17 @@ export function CartView() {
 
           {delivery.mode === "entrega" && (
             <div className={s.shipTo}>
-              <div className={s.addressField}>
-                <label htmlFor="entrega-rua">Rua e número</label>
-                <input
-                  id="entrega-rua"
-                  value={delivery.street}
-                  maxLength={ADDRESS_MAX}
-                  autoComplete="address-line1"
-                  placeholder="Ex.: Rua das Acácias, 120"
-                  onChange={(event) => setDelivery({ street: event.target.value })}
-                  aria-invalid={Boolean(show("street"))}
-                  aria-describedby={show("street") ? "erro-rua" : undefined}
-                />
-                {show("street") && <p id="erro-rua" className={s.fieldError}>{errors.street}</p>}
-              </div>
-              <div className={s.addressField}>
-                <label htmlFor="entrega-bairro">Bairro</label>
-                <input
-                  id="entrega-bairro"
-                  value={delivery.district}
-                  maxLength={ADDRESS_MAX}
-                  autoComplete="address-level3"
-                  onChange={(event) => setDelivery({ district: event.target.value })}
-                  aria-invalid={Boolean(show("district"))}
-                  aria-describedby={show("district") ? "erro-bairro" : undefined}
-                />
-                {show("district") && <p id="erro-bairro" className={s.fieldError}>{errors.district}</p>}
-              </div>
-              <div className={s.addressField}>
-                <label htmlFor="entrega-referencia">Complemento ou referência (opcional)</label>
-                <input
-                  id="entrega-referencia"
-                  value={delivery.reference}
-                  maxLength={ADDRESS_MAX}
-                  placeholder="Ex.: casa dos fundos, portão verde"
-                  onChange={(event) => setDelivery({ reference: event.target.value })}
-                />
-              </div>
+              <AddressFields
+                prefix="entrega"
+                value={address}
+                onChange={setDelivery}
+                onQuote={setQuote}
+                heavy={heavy.length > 0}
+                errors={showErrors ? errors : {}}
+              />
+              {outside && (
+                <button type="button" className={s.linkButton} onClick={() => setDelivery({ mode: "retirada" })}>Prefiro retirar na loja</button>
+              )}
               <div className={s.locate}>
                 <button type="button" onClick={locate} disabled={locating === "busy"}>
                   {delivery.coords ? <Check size={18} aria-hidden="true" /> : <LocateFixed size={18} aria-hidden="true" />}
@@ -317,11 +358,14 @@ export function CartView() {
               </dd>
             </div>
           </dl>
+          {eta && <p className={s.checkoutNote}>Prazo estimado: <strong>{eta}</strong>.</p>}
           {heavy.length > 0 && delivery.mode !== "entrega" && (
             <p className={s.checkoutNote}>
               Frete de {money(STORE.heavyFreight)} só na entrega, por causa de produto pesado. Na retirada não há frete.
             </p>
           )}
+
+          <PaymentChoice plan={plan} cashTotal={cashTotal} cardTotal={cardTotal} mode={delivery.mode} onChange={setPay} />
 
           <label htmlFor="observacao-pedido">Observação (opcional)</label>
           <textarea
@@ -362,7 +406,7 @@ export function CartView() {
         </section>
       </div>
 
-      <ProductRow id="complete" title="Complete o seu pedido" products={forCart(items.map((item) => item.slug))} />
+      <ProductRow id="complete" title="Complete o seu pedido" products={suggestions} />
     </>
   );
 }

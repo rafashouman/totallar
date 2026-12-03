@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Info, MessageCircle, Weight } from "lucide-react";
+import { CreditCard, Info, MessageCircle, Weight } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import {
-  PRODUCTS, STORE, getCategory, getProduct, installmentLabel, money, productPath, storeWhatsApp, type Product,
+  STORE, getCategory, installmentLabel, money, productPath, storeWhatsApp, type Product,
 } from "@/components/ferragem/catalog-data";
+import { getCatalog, getCatalogProduct } from "@/lib/ferragem-catalog";
 import { AddToCart } from "@/components/ferragem/AddToCart";
+import { DeliveryCheck } from "@/components/ferragem/DeliveryCheck";
 import { PriceBlock } from "@/components/ferragem/ProductCard";
 import { ProductArt } from "@/components/ferragem/ProductArt";
 import { ProductRow } from "@/components/ferragem/ProductRow";
+import { weightInput } from "@/components/ferragem/product-form";
 import { SharePanel } from "@/components/ferragem/SharePanel";
 import { goesWith, similarTo } from "@/components/ferragem/suggestions";
 import s from "@/components/ferragem/ferragem.module.css";
@@ -22,8 +25,8 @@ type Props = { params: Promise<{ slug: string }> };
  * Todas as páginas são pré-renderizadas. Com <Suspense> em volta de `params`, o conteúdo iria no HTML
  * dentro de um bloco oculto, exibido só via JavaScript; por isso a validação de navegação instantânea fica desligada.
  */
-export function generateStaticParams() {
-  return PRODUCTS.map((product) => ({ slug: product.slug }));
+export async function generateStaticParams() {
+  return (await getCatalog()).map((product) => ({ slug: product.slug }));
 }
 
 function priceLine(product: Product) {
@@ -31,10 +34,10 @@ function priceLine(product: Product) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const product = getProduct((await params).slug);
+  const product = await getCatalogProduct((await params).slug);
   if (!product) return {};
   const title = `${product.name} | ${STORE.name}`;
-  const description = `${priceLine(product)} ${product.summary}`;
+  const description = `${priceLine(product)} ${product.summary}`.trim();
   const path = productPath(product);
   return {
     title,
@@ -50,12 +53,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ProductPage({ params }: Props) {
-  const product = getProduct((await params).slug);
+  const product = await getCatalogProduct((await params).slug);
   if (!product) notFound();
   const category = getCategory(product.category)!;
   const path = productPath(product);
-  const together = goesWith(product.slug);
-  const similar = similarTo(product, together);
+  const catalog = await getCatalog();
+  const together = goesWith(product.slug, catalog);
+  const similar = similarTo(product, catalog, together);
   const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})\n${money(product.cashPrice)} à vista\n${SITE}${path}`;
 
   return (
@@ -66,7 +70,7 @@ export default async function ProductPage({ params }: Props) {
           "@type": "Product",
           name: product.name,
           sku: product.sku,
-          description: product.summary,
+          description: product.summary || product.name,
           category: category.name,
           brand: { "@type": "Brand", name: product.brand },
           image: `${SITE}${path}/imagem`,
@@ -107,9 +111,10 @@ export default async function ProductPage({ params }: Props) {
           <div>
             <p className={s.productMeta}>{product.brand} · Cód. {product.sku} · Vendido por {product.unit}</p>
             <h1 className={s.productTitle}>{product.name}</h1>
-            <p className={s.productSummary}>{product.summary}</p>
+            {product.summary && <p className={s.productSummary}>{product.summary}</p>}
 
             <PriceBlock product={product} />
+            <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado pelo link de pagamento que a loja envia, ou na maquininha, na entrega ou na loja.</span></p>
             {product.heavy && (
               <p className={s.heavyNote}>
                 <Weight size={18} aria-hidden="true" />
@@ -118,6 +123,7 @@ export default async function ProductPage({ params }: Props) {
             )}
 
             <AddToCart key={product.slug} product={product} />
+            <DeliveryCheck heavy={Boolean(product.heavy)} />
 
             <a className={s.ask} href={storeWhatsApp(askMessage)} target="_blank" rel="noopener noreferrer">
               <MessageCircle size={18} aria-hidden="true" />Tirar dúvida sobre este produto
@@ -131,8 +137,19 @@ export default async function ProductPage({ params }: Props) {
                 {product.specs.map(([label, value]) => (
                   <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
                 ))}
+                {product.weight && !product.specs.some(([label]) => label.toLowerCase() === "peso") && (
+                  <div><dt>Peso</dt><dd>{weightInput(product.weight)} kg</dd></div>
+                )}
+                {product.barcode && <div><dt>Código de barras</dt><dd>{product.barcode}</dd></div>}
               </dl>
             </section>
+
+            {product.description && (
+              <section className={s.specs} aria-labelledby="descricao">
+                <h2 id="descricao">Descrição</h2>
+                {product.description.split(/\n+/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+              </section>
+            )}
 
             <SharePanel product={product} imagePath={`${path}/imagem`} />
           </div>

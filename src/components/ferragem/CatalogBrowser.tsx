@@ -8,6 +8,9 @@ import s from "./ferragem.module.css";
 
 const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+/** Quantos cards aparecem por vez: catálogo grande não trava o celular. */
+const PAGE = 48;
+
 type Sort = "relevancia" | "menor-preco" | "maior-desconto";
 
 /** Busca, filtro de ofertas e ordenação sobre a lista recebida (todas ou uma categoria). */
@@ -15,6 +18,7 @@ export function CatalogBrowser({ products, scopeLabel }: { products: Product[]; 
   const [query, setQuery] = useState("");
   const [onlyDeals, setOnlyDeals] = useState(false);
   const [sort, setSort] = useState<Sort>("relevancia");
+  const [limit, setLimit] = useState(PAGE);
   const deferred = useDeferredValue(query);
   const ids = useId();
 
@@ -71,7 +75,7 @@ export function CatalogBrowser({ products, scopeLabel }: { products: Product[]; 
 
       {list.length ? (
         <ul className={s.grid}>
-          {list.map((product, index) => (
+          {list.slice(0, limit).map((product, index) => (
             <li key={product.slug} data-reveal style={{ "--i": index % 4 } as React.CSSProperties}><ProductCard product={product} /></li>
           ))}
         </ul>
@@ -80,6 +84,11 @@ export function CatalogBrowser({ products, scopeLabel }: { products: Product[]; 
           <p>{deferred.trim() ? `Nenhum produto encontrado para “${deferred.trim()}”.` : "Nenhuma oferta nesta seção agora."}</p>
           <p>Confira a grafia ou pergunte para a loja: muita coisa ainda não está no catálogo.</p>
         </div>
+      )}
+      {list.length > limit && (
+        <p className={s.more}>
+          <button type="button" className={s.primary} onClick={() => setLimit(limit + PAGE)}>Mostrar mais {Math.min(PAGE, list.length - limit)} produtos</button>
+        </p>
       )}
     </div>
   );

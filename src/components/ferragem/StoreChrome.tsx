@@ -1,10 +1,12 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clock, Hammer, MapPin, MessageCircle, ShoppingCart, type LucideIcon } from "lucide-react";
+import { Clock, Hammer, MapPin, MessageCircle, ShoppingCart, UserRound, type LucideIcon } from "lucide-react";
 import { CATEGORIES, STORE, cartPath, painelPath, storeWhatsApp } from "./catalog-data";
+import { accountHint } from "./account-hint";
 import { useCart } from "./cart-store";
 import { ICONS } from "./ProductArt";
 import s from "./ferragem.module.css";
@@ -59,6 +61,21 @@ function CartLink() {
   );
 }
 
+const noop = () => () => {};
+
+/** Entrar ou, para quem já entrou, o primeiro nome. O nome vem de um cookie de leitura: as páginas seguem estáticas. */
+function AccountLink() {
+  usePathname(); // relê o nome a cada troca de página (depois de entrar ou sair)
+  const name = useSyncExternalStore(noop, accountHint, () => "").split(" ")[0];
+  return (
+    <Link href={name ? "/conta" : "/entrar"} className={s.accountButton} prefetch={false}>
+      <UserRound size={20} aria-hidden="true" />
+      <span className={s.accountLabel}>{name || "Entrar"}</span>
+      {name && <span className={s.srOnly}>, minha conta</span>}
+    </Link>
+  );
+}
+
 export function StoreHeader() {
   return (
     <header className={s.header}>
@@ -77,6 +94,7 @@ export function StoreHeader() {
           <span>Falar com a loja</span>
           <span className={s.srOnly}> pelo WhatsApp (abre em nova aba)</span>
         </a>
+        <AccountLink />
         <CartLink />
       </div>
       <CategoryNav />
@@ -130,6 +148,7 @@ export function StoreFooter() {
             ilustrativos e não representam o estoque da loja.
           </p>
           <p className={s.footerNote}>
+            <Link href="/conta" prefetch={false}>Minha conta</Link> · <Link href="/privacidade">Privacidade</Link> ·{" "}
             <Link href={painelPath} prefetch={false}>Área da loja</Link>
           </p>
         </div>

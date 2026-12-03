@@ -2,7 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowUpRight, MessageCircle } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
-import { CATEGORIES, PRODUCTS, STORE, discountPercent, productPath, storeWhatsApp, type Category } from "./catalog-data";
+import { getCatalog } from "@/lib/ferragem-catalog";
+import { CATEGORIES, STORE, discountPercent, productPath, storeWhatsApp, type Category } from "./catalog-data";
 import { CatalogBrowser } from "./CatalogBrowser";
 import { HeroDeal } from "./HeroDeal";
 import { ICONS } from "./ProductArt";
@@ -13,7 +14,8 @@ const SITE = "https://nexusync.online";
 const TICKER = ["À vista no Pix", `Até ${STORE.maxInstallments}x no cartão`, "Pedido pronto no WhatsApp", ...CATEGORIES.map((category) => category.name)];
 
 /** Página do catálogo: todas as categorias (sem `category`) ou uma delas. */
-export function CatalogPage({ category }: { category?: Category }) {
+export async function CatalogPage({ category }: { category?: Category }) {
+  const PRODUCTS = await getCatalog();
   const products = category ? PRODUCTS.filter((product) => product.category === category.slug) : PRODUCTS;
   const path = category ? `${STORE.basePath}/categoria/${category.slug}` : (STORE.basePath || "/");
   const deals = PRODUCTS.filter((product) => product.image && discountPercent(product) > 0)
