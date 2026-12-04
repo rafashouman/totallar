@@ -3,12 +3,12 @@
  * Aceita ponto e vírgula, vírgula ou tabulação; nomes de coluna em português, com ou sem acento.
  */
 import { CATEGORIES, getCategory } from "./catalog-data";
-import { fromInput, moneyInput, slugify, toInput, weightInput, type AdminProduct, type FieldErrors, type ProductInput, type StoredProduct } from "./product-form";
+import { fromInput, moneyInput, replaceMainPhoto, slugify, toInput, weightInput, type AdminProduct, type FieldErrors, type ProductInput, type StoredProduct } from "./product-form";
 
 export const CSV_MAX_ROWS = 3000;
 export const CSV_CHUNK = 150;
 
-type ColumnKey = Exclude<keyof ProductInput, "slug" | "icon"> | "active" | "stock" | "minStock";
+type ColumnKey = Exclude<keyof ProductInput, "slug" | "icon" | "images"> | "active" | "stock" | "minStock";
 
 const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "sku", header: "codigo", aliases: ["sku", "cod", "referencia", "ref", "codigo_produto"] },
@@ -125,11 +125,13 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
   input.sku = sku;
   if (isNew) { input.unit = "unidade"; input.category = ""; }
 
-  for (const key of ["name", "brand", "unit", "cashPrice", "cardPrice", "listPrice", "costPrice", "barcode", "weight", "badge", "image", "summary", "description", "specs"] as const) {
+  for (const key of ["name", "brand", "unit", "cashPrice", "cardPrice", "listPrice", "costPrice", "barcode", "weight", "badge", "summary", "description", "specs"] as const) {
     const value = v[key];
     if (value === undefined || value === "") continue;
     input[key] = value === "-" ? "" : key === "specs" ? value.replace(/\s*\|\s*/g, "\n") : value;
   }
+  // A coluna "foto" é a principal: um caminho novo substitui a atual e "-" apaga todas as fotos.
+  if (v.image) Object.assign(input, replaceMainPhoto(existing ?? {}, v.image === "-" ? "" : v.image));
   let badCategory = false;
   if (v.category) {
     const slug = CATEGORY_BY_NAME.get(slugify(v.category));

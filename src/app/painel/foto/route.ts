@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const image = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 60_000_000 });
     const { format } = await image.metadata();
     if (!format || !["jpeg", "png", "webp", "avif", "heif"].includes(format)) throw new Error("format");
-    webp = await image.rotate().resize(1200, 1200, { fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).webp({ quality: 82 }).toBuffer();
+    webp = await image.rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).webp({ quality: 82 }).toBuffer();
   } catch {
     return json({ error: "Não conseguimos ler essa foto. Use JPG, PNG ou WebP." }, 400);
   }

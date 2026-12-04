@@ -2,7 +2,7 @@
  * Cadastro de produtos pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * O servidor sempre revalida: o navegador só ajuda a mostrar o erro antes de enviar.
  */
-import { CATEGORIES, type IconKey, type Product } from "./catalog-data";
+import { CATEGORIES, productPhotos, type IconKey, type Product } from "./catalog-data";
 
 export const ICON_KEYS = [
   "hammer", "wrench", "ruler", "drill", "zap", "plug", "cable", "lightbulb",
@@ -10,7 +10,7 @@ export const ICON_KEYS = [
   "bolt", "lock", "key", "sprout", "scissors", "toolbox", "fan", "lamp", "container", "layers",
 ] as const satisfies readonly IconKey[];
 
-export const LIMITS = { name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, maxPrice: 99_999_99 } as const;
+export const LIMITS = { name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 8, maxPrice: 99_999_99 } as const;
 
 /** Produto como o painel vê: com situação (ativo aparece na loja) e ordem na lista. */
 export type AdminProduct = Product & {
@@ -36,7 +36,10 @@ export type ProductInput = {
   cashPrice: string;
   cardPrice: string;
   badge: string;
+  /** Foto principal. */
   image: string;
+  /** Todas as fotos, na ordem escolhida no painel. */
+  images: string[];
   summary: string;
   specs: string;
   heavy: boolean;
@@ -93,6 +96,7 @@ export function toInput(product?: StoredProduct): ProductInput {
     cardPrice: moneyInput(product?.cardPrice),
     badge: product?.badge ?? "",
     image: product?.image ?? "",
+    images: product?.images ?? (product?.image ? [product.image] : []),
     summary: product?.summary ?? "",
     specs: (product?.specs ?? []).map(([label, value]) => `${label}: ${value}`).join("\n"),
     heavy: Boolean(product?.heavy),
@@ -105,6 +109,15 @@ export function toInput(product?: StoredProduct): ProductInput {
 
 export type FieldErrors = Partial<Record<keyof ProductInput, string>>;
 
+/** Troca a foto principal por outra enviada de fora (planilha ou lote), mantendo as demais. Vazio apaga todas. */
+export function replaceMainPhoto(current: Pick<Product, "image" | "images">, next: string): { image: string; images: string[] } {
+  if (!next) return { image: "", images: [] };
+  const photos = productPhotos(current);
+  if (photos.includes(next)) return { image: next, images: current.images ?? photos };
+  const kept = current.images ?? photos;
+  return { image: next, images: current.image ? kept.map((path) => (path === current.image ? next : path)) : [next, ...kept] };
+}
+
 /** Valida e monta o produto. `errors` vazio = pode salvar. */
 export function fromInput(raw: Partial<ProductInput>): { product: StoredProduct | null; errors: FieldErrors } {
   const errors: FieldErrors = {};
@@ -116,7 +129,11 @@ export function fromInput(raw: Partial<ProductInput>): { product: StoredProduct 
   const icon = line(raw.icon, 20);
   const unit = line(raw.unit, LIMITS.unit) || "unidade";
   const badge = line(raw.badge, LIMITS.badge);
-  const image = line(raw.image, LIMITS.image);
+  const chosen = line(raw.image, LIMITS.image);
+  const listed = (Array.isArray(raw.images) ? raw.images : []).map((path) => line(path, LIMITS.image)).filter(Boolean);
+  // A principal sempre faz parte da lista; sem escolha, vale a primeira foto.
+  const photos = [...new Set(chosen && !listed.includes(chosen) ? [chosen, ...listed] : listed)];
+  const image = chosen || photos[0] || "";
   const summary = line(raw.summary, LIMITS.summary);
 
   if (name.length < 3) errors.name = "Informe o nome do produto.";
@@ -125,7 +142,8 @@ export function fromInput(raw: Partial<ProductInput>): { product: StoredProduct 
   if (!brand) errors.brand = "Informe a marca.";
   if (!CATEGORIES.some((item) => item.slug === category)) errors.category = "Escolha uma categoria.";
   if (!(ICON_KEYS as readonly string[]).includes(icon)) errors.icon = "Escolha um ícone.";
-  if (image && (image.includes("..") || !IMAGE_PATH.test(image))) errors.image = "Envie uma foto ou use o caminho de uma foto do site.";
+  if (photos.some((path) => path.includes("..") || !IMAGE_PATH.test(path))) errors.image = "Envie uma foto ou use o caminho de uma foto do site.";
+  else if (photos.length > LIMITS.images) errors.image = `No máximo ${LIMITS.images} fotos por produto.`;
   const description = (typeof raw.description === "string" ? raw.description : "").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, LIMITS.description);
   const barcode = line(raw.barcode, 20).replace(/[\s.-]/g, "");
   if (barcode && !/^\d{8,14}$/.test(barcode)) errors.barcode = "Código de barras tem de 8 a 14 números.";
@@ -165,6 +183,7 @@ export function fromInput(raw: Partial<ProductInput>): { product: StoredProduct 
       specs,
       ...(badge ? { badge } : {}),
       ...(image ? { image } : {}),
+      ...(photos.length > 1 ? { images: photos } : {}),
       ...(raw.heavy ? { heavy: true } : {}),
       ...(description ? { description } : {}),
       ...(barcode ? { barcode } : {}),

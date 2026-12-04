@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Boxes, ChartColumn, ClipboardList, CreditCard, FileSpreadsheet, LogOut, Package, RefreshCw, Truck, Users, type LucideIcon } from "lucide-react";
+import { Boxes, ChartColumn, ClipboardList, CreditCard, FileSpreadsheet, GalleryHorizontal, LogOut, Package, RefreshCw, Truck, Users, type LucideIcon } from "lucide-react";
 import { listFerragemOrders, listFerragemStock, loginFerragem, logoutFerragem, moveFerragemStock, setFerragemStockMin } from "@/app/actions/ferragemPainel";
 import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
 import { EstoqueView } from "@/components/gestao/EstoqueView";
 import type { StockAdapter } from "@/components/gestao/model";
 import { DEMO_PAYMENT_LINK, STORE, getCategory } from "./catalog-data";
+import { BannersTab } from "./BannersTab";
 import { ClientesTab } from "./ClientesTab";
 import { EntregasTab } from "./EntregasTab";
 import { PagamentoTab } from "./PagamentoTab";
@@ -26,6 +27,7 @@ const TABS = [
   { id: "vendas", label: "Vendas", icon: ChartColumn },
   { id: "relatorios", label: "Relatórios", icon: FileSpreadsheet },
   { id: "produtos", label: "Produtos", icon: Package },
+  { id: "banners", label: "Banners", icon: GalleryHorizontal },
   { id: "estoque", label: "Estoque", icon: Boxes },
   { id: "entregas", label: "Entregas", icon: Truck },
   { id: "pagamento", label: "Pagamento", icon: CreditCard },
@@ -211,6 +213,7 @@ export function Painel() {
       {tab === "vendas" && <VendasTab products={products} onExpired={expired} />}
       {tab === "relatorios" && <RelatorioTab onExpired={expired} onOpen={openOrder} />}
       {tab === "produtos" && <ProdutosAdmin products={products} reload={loadProducts} onExpired={expired} />}
+      {tab === "banners" && <BannersTab products={products} onExpired={expired} />}
       {tab === "estoque" && (
         <EstoqueView
           products={(products ?? []).map((product) => ({ key: product.sku, name: product.name, group: getCategory(product.category)?.name ?? product.category }))}

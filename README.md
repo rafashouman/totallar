@@ -5,7 +5,7 @@ Projeto Next.js independente para o catálogo **Total Lar (`ferragem-total`)**, 
 - Conta do cliente (`/cadastro`, `/entrar`, `/conta`): pedidos, PDF, comprar de novo, endereço e senha;
 - CEP no produto, no cadastro e no carrinho: diz se entrega, o prazo estimado e o frete. O servidor confere de novo ao receber o pedido;
 - Carrinho (`/carrinho`) com envio do pedido pelo WhatsApp e escolha do pagamento: à vista, parcelado por link ou na maquininha;
-- Painel da loja (`/painel`): pedidos (editar, lançar, fechar, PDF por WhatsApp ou e-mail), vendas, relatórios, produtos (um a um, `.csv` e fotos em lote), estoque, entregas, pagamento e clientes.
+- Painel da loja (`/painel`): pedidos (editar, lançar, fechar, PDF por WhatsApp ou e-mail), vendas, relatórios, produtos (um a um com várias fotos, `.csv` e fotos em lote), banners do carrossel da home, estoque, entregas, pagamento e clientes.
 
 ## Regras importantes
 

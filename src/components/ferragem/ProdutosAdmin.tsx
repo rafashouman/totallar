@@ -1,17 +1,15 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { ImageUp } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
 import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { deleteFerragemProduct, saveFerragemProduct, setFerragemProductActive } from "@/app/actions/ferragemProdutos";
 import g from "@/components/gestao/gestao.module.css";
-import { CATEGORIES, discountPercent, installmentText, money, productPath, type Product } from "./catalog-data";
+import { CATEGORIES, discountPercent, installmentText, money, productPath, } from "./catalog-data";
 import { download, normalize } from "./panel-utils";
-import { ProductArt } from "./ProductArt";
+import { PhotoManager } from "./PhotoManager";
 import { ProductImport } from "./ProductImport";
 import { exportCsv } from "./product-csv";
 import { ICON_KEYS, LIMITS, fromInput, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
-import p from "./painel.module.css";
 
 const PAGE = 60;
 
@@ -37,7 +35,9 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
   const [importing, setImporting] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [stock, setStock] = useState({ qty: "", min: "" });
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState("");
+  /** Muda a cada formulário aberto: um envio demorado não cai no produto seguinte. */
+  const formId = useRef(0);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -54,6 +54,7 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
   function startNew(base?: AdminProduct) {
     const input = toInput(base);
     if (base) { input.name = `${base.name} (cópia)`; input.slug = ""; input.sku = ""; }
+    formId.current += 1;
     setEditing({ mode: "novo", input, errors: {} });
     setStock({ qty: "", min: "" });
     setImporting(false);
@@ -91,22 +92,40 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
     }
   }
 
-  async function upload(file: File | undefined) {
-    if (!file) return;
-    setUploading(true);
+  function setPhotos(change: (current: ProductInput) => Pick<ProductInput, "image" | "images">) {
+    setEditing((current) => current && { ...current, input: { ...current.input, ...change(current.input) }, errors: { ...current.errors, image: undefined } });
+  }
+
+  function photoError(text: string) {
+    setEditing((current) => current && { ...current, errors: { ...current.errors, image: text } });
+  }
+
+  async function upload(files: File[]) {
+    if (!editing || !files.length) return;
+    const form = formId.current;
+    const room = LIMITS.images - editing.input.images.length;
+    const list = files.slice(0, Math.max(0, room));
+    const failed: string[] = [];
+    if (files.length > list.length) failed.push(`Cada produto leva até ${LIMITS.images} fotos.`);
     try {
-      const body = new FormData();
-      body.set("foto", file);
-      const response = await fetch("/painel/foto", { method: "POST", body });
-      const answer = (await response.json().catch(() => ({}))) as { path?: string; error?: string };
-      if (response.status === 401) { onExpired(); return; }
-      if (answer.path) update("image", answer.path);
-      else setEditing((current) => current && { ...current, errors: { ...current.errors, image: answer.error ?? "A foto não foi enviada. Tente de novo." } });
+      for (const [index, file] of list.entries()) {
+        setUploading(list.length > 1 ? `Enviando ${index + 1} de ${list.length}…` : "Enviando…");
+        const body = new FormData();
+        body.set("foto", file);
+        const response = await fetch("/painel/foto", { method: "POST", body });
+        const answer = (await response.json().catch(() => ({}))) as { path?: string; error?: string };
+        if (response.status === 401) { onExpired(); return; }
+        if (formId.current !== form) return;
+        const path = answer.path;
+        if (path) setPhotos((input) => ({ image: input.image || path, images: [...input.images, path] }));
+        else failed.push(`${file.name}: ${answer.error ?? "não enviada. Tente de novo."}`);
+      }
     } catch {
-      setEditing((current) => current && { ...current, errors: { ...current.errors, image: "Sem conexão. Tente de novo." } });
+      failed.push("Sem conexão. Tente de novo.");
     } finally {
-      setUploading(false);
+      setUploading("");
     }
+    if (failed.length && formId.current === form) photoError(failed.join(" "));
   }
 
   async function remove(product: AdminProduct) {
@@ -154,9 +173,6 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
   const err = (key: keyof ProductInput) => editing?.errors[key] && <span className={g.fieldError}>{editing.errors[key]}</span>;
   const preview = editing ? fromInput({ ...editing.input, slug: editing.input.slug || slugify(editing.input.name) }).product : null;
 
-  // Só o que o desenho usa: a foto aparece mesmo com o resto do formulário incompleto.
-  const art = { slug: "", ...editing?.input, image: editing?.input.image || undefined } as unknown as Product;
-
   return (
     <section className={g.module} aria-labelledby="gestao-produtos">
       <div className={g.moduleHead}>
@@ -165,7 +181,7 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
           <p className={g.sub}>Preço, nome, foto e categoria que você salva aqui aparecem na loja na próxima visita do cliente. Produto fora da loja não some dos pedidos antigos.</p>
         </div>
         <div className={g.formActions}>
-          <button type="button" className={g.ghost} aria-expanded={importing} disabled={!products} onClick={() => { setImporting(!importing); setEditing(null); }}>Cadastrar por arquivo (.csv)</button>
+          <button type="button" className={g.ghost} aria-expanded={importing} disabled={!products} onClick={() => { setImporting(!importing); formId.current += 1; setEditing(null); }}>Cadastrar por arquivo (.csv)</button>
           <button type="button" className={g.primary} onClick={() => startNew()}>+ Novo produto</button>
         </div>
       </div>
@@ -205,17 +221,9 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
             <label>À vista (Pix)<input inputMode="decimal" value={editing.input.cashPrice} onChange={(e) => update("cashPrice", e.target.value)} placeholder="44,90" />{err("cashPrice")}</label>
             <label>Total no cartão<input inputMode="decimal" value={editing.input.cardPrice} onChange={(e) => update("cardPrice", e.target.value)} placeholder="47,90" />{err("cardPrice")}</label>
             <label>Selo (opcional)<input value={editing.input.badge} maxLength={LIMITS.badge} onChange={(e) => update("badge", e.target.value)} placeholder="Oferta, Mais procurado" /></label>
-            <div className={`${g.wide} ${p.photoField}`}>
-              <div className={p.photoPreview}><ProductArt product={art} /></div>
-              <div>
-                <label className={p.photoButton}>
-                  <ImageUp size={18} aria-hidden="true" />{uploading ? "Enviando…" : editing.input.image ? "Trocar foto" : "Enviar foto"}
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={uploading} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
-                </label>
-                {editing.input.image && <button type="button" className={g.ghost} onClick={() => update("image", "")}>Tirar foto</button>}
-                <small>JPG, PNG ou WebP, até 12 MB. O site ajusta o tamanho sozinho. Sem foto, aparece o ícone.</small>
-                {err("image")}
-              </div>
+            <div className={g.wide}>
+              <PhotoManager input={editing.input} uploading={uploading} onUpload={upload} onChange={setPhotos} />
+              {err("image")}
             </div>
             <label>Custo (só a loja vê)<input inputMode="decimal" value={editing.input.costPrice} onChange={(e) => update("costPrice", e.target.value)} placeholder="22,00" /><small>Usado na margem do painel de vendas.</small>{err("costPrice")}</label>
             <label>Peso em kg (opcional)<input inputMode="decimal" value={editing.input.weight} onChange={(e) => update("weight", e.target.value)} placeholder="1,5" />{err("weight")}</label>
@@ -233,8 +241,8 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
           </div>
           {preview && <p className={g.sub}>Na loja: <b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
           <div className={g.formActions}>
-            <button type="submit" className={g.primary} disabled={busy === "form" || uploading}>{busy === "form" ? "Salvando…" : "Salvar na loja"}</button>
-            <button type="button" className={g.ghost} onClick={() => setEditing(null)}>Cancelar</button>
+            <button type="submit" className={g.primary} disabled={busy === "form" || Boolean(uploading)}>{busy === "form" ? "Salvando…" : "Salvar na loja"}</button>
+            <button type="button" className={g.ghost} onClick={() => { formId.current += 1; setEditing(null); }}>Cancelar</button>
           </div>
         </form>
       )}
@@ -265,7 +273,7 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
                   <td>{installmentText(product.cardPrice)}</td>
                   <td><span className={g.badge} data-state={product.active ? "ok" : "sem-controle"}>{product.active ? "Na loja" : "Fora da loja"}</span></td>
                   <td className={g.actions}>
-                    <button type="button" onClick={() => { setEditing({ mode: "editar", input: toInput(product), errors: {} }); setImporting(false); setNotice(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Editar</button>
+                    <button type="button" onClick={() => { formId.current += 1; setEditing({ mode: "editar", input: toInput(product), errors: {} }); setImporting(false); setNotice(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Editar</button>
                     <button type="button" onClick={() => startNew(product)}>Duplicar</button>
                     <button type="button" disabled={busy === product.slug} onClick={() => toggle(product)}>{product.active ? "Tirar da loja" : "Voltar para a loja"}</button>
                     {!product.active && <button type="button" disabled={busy === product.slug} onClick={() => remove(product)}>Apagar</button>}

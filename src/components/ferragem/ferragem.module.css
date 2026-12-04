@@ -706,23 +706,40 @@
   100% { box-shadow: 0 0 0 0 rgb(255 194 26 / 0%); }
 }
 
-.dealCount {
+.dealLabel {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dealControls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-left: auto;
+}
+
+.dealCount {
+  margin-right: 4px;
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 
-.dealPause {
+.dealButton {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 1px solid var(--line-2);
   border-radius: 4px;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
 }
+
+.dealButton:hover { border-color: var(--ink); }
 
 .dealBody {
   display: grid;
@@ -815,7 +832,59 @@
   background: var(--accent);
 }
 
-.dealBar span[data-run] { animation: fill 3.4s linear forwards; }
+.dealBar span[data-run] { animation: fill 5s linear forwards; }
+
+/* ——— Carrossel do topo: produtos escolhidos no painel */
+.bannerMedia[data-carousel] {
+  display: flex;
+  flex-direction: column;
+}
+
+.bannerMedia[data-carousel] .bannerPhoto {
+  position: relative;
+  inset: auto;
+  flex: 1 0 auto;
+  min-height: 340px;
+  background: #fff;
+  touch-action: pan-y;
+}
+
+.bannerMedia[data-carousel] .bannerPhoto::after { content: none; }
+.bannerMedia[data-carousel] .tape { top: 14px; pointer-events: none; }
+.bannerMedia[data-carousel] .ruler { pointer-events: none; }
+
+.bannerMedia[data-carousel] .deal {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  width: min(420px, 100% - 40px);
+  margin: -28px 12px 0 auto;
+}
+
+.heroSlide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s var(--ease), visibility 0s 0.6s;
+}
+
+.heroSlide[data-active] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.6s var(--ease);
+}
+
+/* Produto inteiro, longe da fita, da régua e do mini-banner */
+.heroShot {
+  position: absolute;
+  inset: 76px 24px 44px 32px;
+}
+
+.bannerPhoto .heroShot img { object-fit: contain; }
+.heroSlide[data-fill] .heroShot { inset: 0; }
+.bannerPhoto .heroSlide[data-fill] img { object-fit: cover; }
 
 @keyframes fill { to { width: 100%; } }
 
@@ -1448,6 +1517,208 @@
   z-index: 1;
 }
 
+/* ——— Galeria do produto */
+.gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.galleryStage {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.galleryTrack {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.galleryTrack::-webkit-scrollbar { display: none; }
+
+.galleryTrack li {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.gallerySlide {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: #fff;
+  cursor: zoom-in;
+}
+
+.gallerySlide img {
+  object-fit: contain;
+  transform-origin: var(--zx, 50%) var(--zy, 50%);
+  transition: transform 0.2s var(--ease);
+}
+
+/* Lupa: segue o ponteiro do mouse */
+.gallerySlide[data-lens] img { transform: scale(2.2); }
+.page .gallerySlide:focus-visible { outline-offset: -4px; }
+
+.galleryHint,
+.galleryCount {
+  position: absolute;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgb(20 27 36 / 78%);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  pointer-events: none;
+}
+
+.galleryHint { right: 10px; }
+.galleryCount { left: 10px; }
+
+.galleryArrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  translate: 0 -50%;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 92%);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.galleryArrow[data-side="prev"] { left: 10px; }
+.galleryArrow[data-side="next"] { right: 10px; }
+.galleryArrow:hover { border-color: var(--ink); }
+
+.galleryThumbs {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 4px;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.galleryThumbs li { flex: none; }
+
+.galleryThumbs button {
+  position: relative;
+  display: block;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.galleryThumbs button[aria-current] { border: 3px solid var(--accent); }
+.galleryThumbs img { object-fit: contain; }
+
+/* Tela cheia com zoom */
+.lightbox {
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+}
+
+.lightbox[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.lightbox::backdrop { background: rgb(20 27 36 / 85%); }
+
+.lightboxBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lightboxBar p {
+  margin: 0 auto 0 0;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+
+.lightboxBar button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.lightboxBar button:disabled { opacity: 0.35; cursor: default; }
+
+.lightboxStage {
+  position: relative;
+  min-height: 0;
+}
+
+.lightboxView {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  cursor: zoom-in;
+}
+
+.lightboxView[data-zoomed] { cursor: grab; }
+.lightboxView[data-zoomed]:active { cursor: grabbing; }
+.page .lightboxView:focus-visible { outline-offset: -4px; }
+.lightboxView > div { position: relative; }
+.lightboxView img { object-fit: contain; user-select: none; }
+
+.lightboxHelp {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
 .productMeta {
   margin: 0;
   font-family: var(--mono);
@@ -2070,6 +2341,7 @@
   .logo { height: 40px; }
   .headerInner { gap: 8px; }
   .bannerMedia { min-height: 300px; margin-inline: 8px; }
+  .heroShot { inset: 64px 16px 40px 28px; }
 }
 
 @media (max-width: 420px) {
@@ -2102,6 +2374,9 @@
   .dealBody,
   .dealLive,
   .cartCount { animation: none; }
+  .heroSlide,
+  .heroSlide[data-active],
+  .gallerySlide img { transition: none; }
   .dealBar span[data-run] { animation: none; width: 100%; }
   .bannerPhoto,
   .tape,

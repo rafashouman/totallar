@@ -3,8 +3,8 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { Binary } from "mongodb";
 import { unstable_cache } from "next/cache";
-import { PRODUCTS, toCard, type Product } from "@/components/ferragem/catalog-data";
-import type { AdminProduct, StoredProduct } from "@/components/ferragem/product-form";
+import { PRODUCTS, productPhotos, toCard, type Product } from "@/components/ferragem/catalog-data";
+import { replaceMainPhoto, type AdminProduct, type StoredProduct } from "@/components/ferragem/product-form";
 import { getDb } from "@/lib/mongodb";
 
 /**
@@ -15,7 +15,7 @@ import { getDb } from "@/lib/mongodb";
 export const CATALOG_TAG = "ferragem-produtos";
 const COLLECTION = "ferragem_produtos";
 const PHOTOS = "ferragem_fotos";
-const OPTIONAL = ["listPrice", "badge", "image", "heavy", "description", "barcode", "weight", "costPrice"] as const;
+const OPTIONAL = ["listPrice", "badge", "image", "images", "heavy", "description", "barcode", "weight", "costPrice"] as const;
 
 type ProductDoc = Omit<StoredProduct, "slug"> & { _id: string; active: boolean; position: number; updatedAt: Date };
 
@@ -140,7 +140,8 @@ export async function saveAdminProduct(product: StoredProduct, isNew: boolean, a
     { _id: slug },
     { $set: { ...editable, ...(active === undefined ? {} : { active }), updatedAt: now }, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
   );
-  if (current.image && current.image !== fields.image) await dropPhoto(current.image);
+  const kept = new Set(productPhotos(fields));
+  for (const path of productPhotos(current)) if (!kept.has(path)) await dropPhoto(path);
   return "ok";
 }
 
@@ -153,7 +154,7 @@ export async function setAdminProductActive(slug: string, active: boolean): Prom
 export async function deleteAdminProduct(slug: string): Promise<boolean> {
   const doc = await (await collection()).findOneAndDelete({ _id: slug });
   if (!doc) return false;
-  if (doc.image) await dropPhoto(doc.image);
+  for (const path of productPhotos(doc)) await dropPhoto(path);
   return true;
 }
 
@@ -180,14 +181,20 @@ export async function readPhoto(path: string): Promise<Buffer | null> {
 /** Apaga a foto só se nenhum outro produto (uma cópia, por exemplo) ainda usa. */
 export async function dropPhoto(path: string) {
   const id = photoId(path);
-  if (!id || (await (await collection()).findOne({ image: path }, { projection: { _id: 1 } }))) return;
+  if (!id || (await (await collection()).findOne({ $or: [{ image: path }, { images: path }] }, { projection: { _id: 1 } }))) return;
   await (await photos()).deleteOne({ _id: id });
 }
 
-/** Troca a foto do produto com este código. Devolve o nome do produto ou `null` se o código não existe. */
+/** Troca a foto principal do produto com este código. Devolve o nome do produto ou `null` se o código não existe. */
 export async function setPhotoBySku(sku: string, path: string): Promise<string | null> {
-  const before = await (await collection()).findOneAndUpdate({ sku }, { $set: { image: path, updatedAt: new Date() } });
+  const products = await collection();
+  const before = await products.findOne({ sku });
   if (!before) return null;
+  const { image, images } = replaceMainPhoto(before, path);
+  await products.updateOne(
+    { _id: before._id },
+    { $set: { image, ...(images.length > 1 ? { images } : {}), updatedAt: new Date() }, ...(images.length > 1 ? {} : { $unset: { images: "" } }) },
+  );
   if (before.image) await dropPhoto(before.image);
   return before.name;
 }

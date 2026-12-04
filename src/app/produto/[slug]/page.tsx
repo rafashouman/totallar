@@ -4,13 +4,14 @@ import { notFound } from "next/navigation";
 import { CreditCard, Info, MessageCircle, Weight } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import {
-  STORE, getCategory, installmentLabel, money, productPath, storeWhatsApp, type Product,
+  STORE, getCategory, installmentLabel, money, productPath, productPhotos, storeWhatsApp, type Product,
 } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct } from "@/lib/ferragem-catalog";
 import { AddToCart } from "@/components/ferragem/AddToCart";
 import { DeliveryCheck } from "@/components/ferragem/DeliveryCheck";
 import { PriceBlock } from "@/components/ferragem/ProductCard";
 import { ProductArt } from "@/components/ferragem/ProductArt";
+import { ProductGallery } from "@/components/ferragem/ProductGallery";
 import { ProductRow } from "@/components/ferragem/ProductRow";
 import { weightInput } from "@/components/ferragem/product-form";
 import { SharePanel } from "@/components/ferragem/SharePanel";
@@ -56,6 +57,7 @@ export default async function ProductPage({ params }: Props) {
   const product = await getCatalogProduct((await params).slug);
   if (!product) notFound();
   const category = getCategory(product.category)!;
+  const photos = productPhotos(product);
   const path = productPath(product);
   const catalog = await getCatalog();
   const together = goesWith(product.slug, catalog);
@@ -105,7 +107,9 @@ export default async function ProductPage({ params }: Props) {
 
         <div className={s.product}>
           <div className={s.productMedia}>
-            <ProductArt product={product} size="large" priority />
+            {photos.length > 0
+              ? <ProductGallery key={product.slug} photos={photos} name={product.name} />
+              : <ProductArt product={product} size="large" />}
           </div>
 
           <div>

@@ -59,6 +59,10 @@ export const STORE: Store = {
   retentionDays: 90,
 };
 
+/** Fotos do produto na ordem de exibição: a principal primeiro, depois as outras na ordem do cadastro. */
+export const productPhotos = ({ image, images }: Pick<Product, "image" | "images">): string[] =>
+  image ? [image, ...(images ?? []).filter((path) => path !== image)] : [...(images ?? [])];
+
 export const painelPath = `${STORE.basePath}/painel`;
 
 /** Limites do carrinho, valendo no navegador e no servidor. */
@@ -108,7 +112,10 @@ export type Product = {
   summary: string;
   specs: [string, string][];
   badge?: string;
+  /** Foto principal: é a que aparece nos cards, no carrinho e na prévia do link. */
   image?: string;
+  /** Todas as fotos, incluindo a principal. Só existe quando há duas ou mais. */
+  images?: string[];
   /** Produto pesado ou volumoso (cimento, argamassa, galão de 18 L…): a entrega dele tem frete. */
   heavy?: boolean;
   /** Texto longo da página do produto. */

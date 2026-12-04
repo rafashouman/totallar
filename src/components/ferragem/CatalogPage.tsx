@@ -2,10 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowUpRight, MessageCircle } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
+import { getHeroSlides } from "@/lib/banner-settings";
 import { getCatalog } from "@/lib/ferragem-catalog";
-import { CATEGORIES, STORE, discountPercent, productPath, storeWhatsApp, type Category } from "./catalog-data";
+import { CATEGORIES, STORE, productPath, storeWhatsApp, type Category } from "./catalog-data";
 import { CatalogBrowser } from "./CatalogBrowser";
-import { HeroDeal } from "./HeroDeal";
+import { HeroCarousel } from "./HeroCarousel";
 import { ICONS } from "./ProductArt";
 import s from "./ferragem.module.css";
 
@@ -18,9 +19,7 @@ export async function CatalogPage({ category }: { category?: Category }) {
   const PRODUCTS = await getCatalog();
   const products = category ? PRODUCTS.filter((product) => product.category === category.slug) : PRODUCTS;
   const path = category ? `${STORE.basePath}/categoria/${category.slug}` : (STORE.basePath || "/");
-  const deals = PRODUCTS.filter((product) => product.image && discountPercent(product) > 0)
-    .sort((a, b) => discountPercent(b) - discountPercent(a))
-    .slice(0, 6);
+  const slides = category ? [] : await getHeroSlides();
   const categoryIndex = category ? CATEGORIES.findIndex((item) => item.slug === category.slug) + 1 : 0;
   const CategoryIcon = category ? ICONS[category.icon] : null;
 
@@ -96,14 +95,17 @@ export async function CatalogPage({ category }: { category?: Category }) {
                   <div><dt>No cartão</dt><dd>{STORE.maxInstallments}x</dd></div>
                 </dl>
               </div>
-              <div className={s.bannerMedia} data-parallax>
-                <div className={s.bannerPhoto}>
-                  <Image src="/images/ferragem/hero-obra.webp" alt="" fill sizes="(min-width: 900px) 46vw, 100vw" loading="eager" fetchPriority="high" />
+              {slides.length > 0 ? (
+                <HeroCarousel slides={slides} />
+              ) : (
+                <div className={s.bannerMedia} data-parallax>
+                  <div className={s.bannerPhoto}>
+                    <Image src="/images/ferragem/hero-obra.webp" alt="" fill sizes="(min-width: 900px) 46vw, 100vw" loading="eager" fetchPriority="high" />
+                  </div>
+                  <span className={s.tape} aria-hidden="true" />
+                  <span className={s.ruler} aria-hidden="true" />
                 </div>
-                <span className={s.tape} aria-hidden="true" />
-                <span className={s.ruler} aria-hidden="true" />
-                {deals.length > 0 && <HeroDeal deals={deals} />}
-              </div>
+              )}
             </div>
           </section>
 
