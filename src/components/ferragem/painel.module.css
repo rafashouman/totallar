@@ -70,12 +70,12 @@
 .danger {
   border-color: transparent;
   background: transparent;
-  color: #b42318;
+  color: var(--danger);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.danger:hover { background: #fff1f0; }
+.danger:hover { background: var(--danger-soft); }
 
 .ghost:disabled,
 .warn:disabled,
@@ -167,9 +167,9 @@
 }
 
 .filters button[aria-pressed="true"] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: #fff;
+  border-color: var(--contrast-bg);
+  background: var(--contrast-bg);
+  color: var(--contrast-ink);
 }
 
 .filters button[aria-pressed="true"] span {
@@ -436,7 +436,7 @@
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--ink);
+  background: var(--surface-dark);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -496,15 +496,15 @@
   padding: 8px 16px;
   border: 0;
   border-radius: 4px;
-  background: var(--ink);
-  color: #fff;
+  background: var(--contrast-bg);
+  color: var(--contrast-ink);
   font: inherit;
   font-weight: 800;
   font-size: 0.92rem;
   cursor: pointer;
 }
 
-.strong:hover { background: #2a3542; }
+.strong:hover { opacity: 0.88; }
 
 .tag {
   display: inline-block;
@@ -702,7 +702,7 @@
   cursor: pointer;
 }
 
-.segmented button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.segmented button[aria-pressed="true"] { background: var(--contrast-bg); color: var(--contrast-ink); }
 
 /* ——— Editor de pedido */
 .editor {
@@ -833,12 +833,12 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #b42318;
+  color: var(--danger);
   cursor: pointer;
 }
 
 .lines li > button:hover,
-.tiers li > button:hover { background: #fff1f0; }
+.tiers li > button:hover { background: var(--danger-soft); }
 .tiers li > button:disabled { opacity: 0.3; cursor: not-allowed; }
 
 .editorTotals {
@@ -848,7 +848,7 @@
   margin: 0;
   padding: 14px 16px;
   border-radius: 6px;
-  background: var(--ink);
+  background: var(--surface-dark);
   color: #fff;
 }
 
@@ -892,7 +892,7 @@
   background:
     linear-gradient(rgb(255 255 255 / 4%) 1px, transparent 1px) 0 0 / 28px 28px,
     linear-gradient(90deg, rgb(255 255 255 / 4%) 1px, transparent 1px) 0 0 / 28px 28px,
-    var(--ink);
+    var(--surface-dark);
   color: #fff;
   overflow: hidden;
 }
@@ -1003,7 +1003,7 @@
   padding-inline: 1px;
 }
 
-.columns > div[data-focus] > div { background: rgb(20 27 36 / 6%); }
+.columns > div[data-focus] > div { background: var(--line); }
 
 .columns i {
   display: block;
@@ -1052,7 +1052,7 @@
   margin: 0;
   padding: 8px 12px;
   border-radius: 4px;
-  background: var(--ink);
+  background: var(--surface-dark);
   color: #d6dde6;
   font-size: 0.8rem;
   white-space: nowrap;
@@ -1201,7 +1201,7 @@
 }
 
 .days input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.days label:has(:checked) { border-color: var(--ink); background: var(--ink); color: #fff; }
+.days label:has(:checked) { border-color: var(--contrast-bg); background: var(--contrast-bg); color: var(--contrast-ink); }
 .days label:has(:focus-visible) { outline: 3px solid var(--accent-text); outline-offset: 2px; }
 
 .paste { display: grid; gap: 6px; color: var(--muted); font-size: 0.88rem; }
@@ -1215,8 +1215,8 @@
 .zones td:nth-child(4) { min-width: 152px; }
 .pairInputs { display: flex; gap: 4px; }
 .pairInputs input { width: 62px; }
-.served { font-weight: 700; color: #b42318; white-space: nowrap; }
-.served[data-on] { color: #11693a; }
+.served { font-weight: 700; color: var(--danger); white-space: nowrap; }
+.served[data-on] { color: var(--ok); }
 
 .saveBar {
   position: sticky;
@@ -1514,7 +1514,7 @@
   padding: 6px 10px;
   border: 1px solid var(--line-2);
   border-radius: 4px;
-  background: #fff;
+  background: var(--panel);
   color: var(--ink);
   font: inherit;
   font-weight: 400;

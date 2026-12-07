@@ -2,19 +2,20 @@
  * Importação e exportação de produtos em CSV. Mesmas regras no navegador (prévia) e no servidor (gravação).
  * Aceita ponto e vírgula, vírgula ou tabulação; nomes de coluna em português, com ou sem acento.
  */
-import { CATEGORIES, getCategory } from "./catalog-data";
+import { categoryNames, departments, type Category } from "./catalog-data";
 import { fromInput, moneyInput, replaceMainPhoto, slugify, toInput, weightInput, type AdminProduct, type FieldErrors, type ProductInput, type StoredProduct } from "./product-form";
 
 export const CSV_MAX_ROWS = 3000;
 export const CSV_CHUNK = 150;
 
-type ColumnKey = Exclude<keyof ProductInput, "slug" | "icon" | "images"> | "active" | "stock" | "minStock";
+type ColumnKey = Exclude<keyof ProductInput, "slug" | "images"> | "active" | "stock" | "minStock";
 
 const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "sku", header: "codigo", aliases: ["sku", "cod", "referencia", "ref", "codigo_produto"] },
   { key: "name", header: "nome", aliases: ["produto", "titulo"] },
   { key: "brand", header: "marca", aliases: ["fabricante"] },
   { key: "category", header: "categoria", aliases: ["departamento", "grupo"] },
+  { key: "subcategory", header: "subcategoria", aliases: ["sub_categoria", "subgrupo"] },
   { key: "unit", header: "unidade", aliases: ["un", "und", "medida"] },
   { key: "cashPrice", header: "preco_a_vista", aliases: ["preco", "preco_venda", "valor", "preco_pix", "a_vista"] },
   { key: "cardPrice", header: "preco_cartao", aliases: ["cartao", "preco_prazo", "a_prazo"] },
@@ -35,7 +36,21 @@ const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
 
 const headerKey = (text: string) => slugify(text).replace(/-/g, "_");
 const BY_HEADER = new Map(COLUMNS.flatMap((column) => [column.header, ...(column.aliases ?? [])].map((name) => [name, column.key] as const)));
-const CATEGORY_BY_NAME = new Map(CATEGORIES.flatMap((category) => [category.slug, slugify(category.name), slugify(category.short)].map((name) => [name, category.slug] as const)));
+/** Acha a categoria pelo nome, nome curto ou slug, sem ligar para acento e maiúscula. */
+function categoryLookup(list: readonly Category[]) {
+  const map = new Map<string, Category>();
+  for (const category of list) {
+    for (const name of [category.slug, slugify(category.name), category.short ? slugify(category.short) : ""]) {
+      // Departamento ganha da subcategoria de mesmo nome.
+      if (name && (!map.has(name) || !category.parent)) map.set(name, category);
+    }
+  }
+  return (text: string, parent?: string) => {
+    const key = slugify(text);
+    if (parent) return list.find((category) => category.parent === parent && [category.slug, slugify(category.name)].includes(key));
+    return map.get(key);
+  };
+}
 
 /** Lê o arquivo do Excel brasileiro (Windows-1252) ou UTF-8. */
 export function decodeCsv(bytes: ArrayBuffer) {
@@ -116,14 +131,15 @@ const LABEL: Record<string, string> = Object.fromEntries(COLUMNS.map((column) =>
  * Monta o produto de uma linha. Código existente atualiza: célula vazia mantém o que já está cadastrado e "-" apaga campo opcional.
  * Código novo cria, com o link gerado pelo nome.
  */
-export function buildRow(row: CsvRow, existing: StoredProduct | undefined, takenSlugs: ReadonlySet<string>): CsvItem {
+export function buildRow(row: CsvRow, existing: StoredProduct | undefined, takenSlugs: ReadonlySet<string>, categories: readonly Category[]): CsvItem {
   const v = row.values;
   const sku = (v.sku ?? "").toUpperCase();
   const errors: string[] = [];
   const input = toInput(existing);
   const isNew = !existing;
   input.sku = sku;
-  if (isNew) { input.unit = "unidade"; input.category = ""; }
+  if (isNew) { input.unit = "unidade"; input.category = ""; input.subcategory = ""; }
+  const find = categoryLookup(categories);
 
   for (const key of ["name", "brand", "unit", "cashPrice", "cardPrice", "listPrice", "costPrice", "barcode", "weight", "badge", "summary", "description", "specs"] as const) {
     const value = v[key];
@@ -134,17 +150,26 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
   if (v.image) Object.assign(input, replaceMainPhoto(existing ?? {}, v.image === "-" ? "" : v.image));
   let badCategory = false;
   if (v.category) {
-    const slug = CATEGORY_BY_NAME.get(slugify(v.category));
-    if (slug) {
-      input.category = slug;
-      if (slug !== existing?.category) input.icon = getCategory(slug)!.icon;
+    const found = find(v.category);
+    if (found) {
+      // Nome de subcategoria na coluna "categoria" também vale: entra no departamento dela.
+      if (found.parent) { input.category = found.parent; input.subcategory = found.slug; }
+      else { if (found.slug !== input.category) input.subcategory = ""; input.category = found.slug; }
     } else {
       badCategory = true;
-      errors.push(`categoria "${v.category.slice(0, 40)}" não existe (use: ${CATEGORIES.map((category) => category.name).join(", ")})`);
+      errors.push(`categoria "${v.category.slice(0, 40)}" não existe (use: ${departments(categories).map((category) => category.name).join(", ") || "cadastre as categorias no painel"})`);
     }
   } else if (isNew) {
     badCategory = true;
     errors.push("falta a categoria");
+  }
+  if (v.subcategory && !badCategory) {
+    if (v.subcategory === "-") input.subcategory = "";
+    else {
+      const found = input.category ? find(v.subcategory, input.category) : undefined;
+      if (found) input.subcategory = found.slug;
+      else errors.push(`subcategoria "${v.subcategory.slice(0, 40)}" não existe em ${categoryNames(categories).get(input.category) ?? "nenhum departamento"}`);
+    }
   }
   if (v.heavy) {
     if (YES.test(v.heavy)) input.heavy = true;
@@ -177,7 +202,7 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
     input.cardPrice = input.cashPrice;
   }
 
-  const check = fromInput(input);
+  const check = fromInput(input, categories);
   for (const [key, text] of Object.entries(check.errors as FieldErrors)) {
     if (key === "category" && badCategory) continue;
     if (key === "slug" && check.errors.name) continue;
@@ -187,13 +212,13 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
 }
 
 /** Monta todas as linhas e marca códigos repetidos. */
-export function buildRows(rows: readonly CsvRow[], products: readonly StoredProduct[]): CsvItem[] {
+export function buildRows(rows: readonly CsvRow[], products: readonly StoredProduct[], categories: readonly Category[]): CsvItem[] {
   const bySku = new Map(products.map((product) => [product.sku, product]));
   const slugs = new Set(products.map((product) => product.slug));
   const seen = new Set<string>();
   return rows.map((row) => {
     const sku = (row.values.sku ?? "").toUpperCase();
-    const item = buildRow(row, bySku.get(sku), slugs);
+    const item = buildRow(row, bySku.get(sku), slugs, categories);
     if (seen.has(sku)) { item.errors.push("código repetido no arquivo"); item.product = null; }
     seen.add(sku);
     if (item.product) slugs.add(item.product.slug);
@@ -213,10 +238,12 @@ export const toCsv = (rows: readonly (readonly (string | number)[])[]) => `﻿${
 
 const HEADERS = COLUMNS.map((column) => column.header);
 
-export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<string, { qty: number; min: number }>) {
+export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<string, { qty: number; min: number }>, categories: readonly Category[]) {
+  const names = categoryNames(categories);
   return toCsv([HEADERS, ...products.map((product) => COLUMNS.map(({ key }) => {
     switch (key) {
-      case "category": return getCategory(product.category)?.name ?? product.category;
+      case "category": return names.get(product.category) ?? product.category;
+      case "subcategory": return product.subcategory ? names.get(product.subcategory) ?? product.subcategory : "";
       case "cashPrice": case "cardPrice": case "listPrice": case "costPrice": return moneyInput(product[key]);
       case "stock": return stock.get(product.sku)?.qty ?? "";
       case "minStock": return stock.get(product.sku)?.min ?? "";
@@ -231,5 +258,5 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
 
 export const templateCsv = () => toCsv([
   HEADERS,
-  ["EX-0001", "Martelo de borracha 60 mm", "Marca do produto", "Ferramentas manuais", "unidade", "39,90", "42,90", "49,90", "22,00", 12, 3, "", "0,6", "nao", "", "", "Cabeça de borracha que não marca o piso.", "Texto longo da página do produto (opcional).", "Cabeça: 60 mm | Cabo: Madeira", "sim"],
+  ["EX0001", "Martelo de borracha 60 mm", "Marca do produto", "Ferramentas manuais", "", "unidade", "39,90", "42,90", "49,90", "22,00", 12, 3, "", "0,6", "nao", "", "", "Cabeça de borracha que não marca o piso.", "Texto longo da página do produto (opcional).", "Cabeça: 60 mm | Cabo: Madeira", "sim"],
 ]);

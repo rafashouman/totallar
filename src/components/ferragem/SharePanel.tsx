@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Check, Copy, Mail, Share2 } from "lucide-react";
 import { STORE, money, installmentLabel, productPath, shareMessage, type Product } from "./catalog-data";
-import { useDomain, useOrigin } from "./domain-store";
+import { useOrigin } from "./domain-store";
 import s from "./ferragem.module.css";
 
 type Brand = "whatsapp" | "telegram" | "facebook" | "x";
@@ -33,7 +33,6 @@ function useCanShare() {
 
 export function SharePanel({ product, imagePath }: { product: Product; imagePath: string }) {
   const origin = useOrigin();
-  const domain = useDomain();
   const canShare = useCanShare();
   const [copied, setCopied] = useState(false);
   const url = `${origin}${productPath(product)}`;
@@ -113,12 +112,9 @@ export function SharePanel({ product, imagePath }: { product: Product; imagePath
           <div className={s.bubbleBody}>
             <strong>{product.name} | {STORE.name}</strong>
             <span>{money(product.cashPrice)} à vista ou {installmentLabel(product)}</span>
-            <span className={s.bubbleDomain}>{domain.replace(/^www\./, "")}</span>
+            <span className={s.bubbleDomain}>{STORE.domain.replace(/^www\./, "")}</span>
           </div>
         </div>
-        <p className={s.previewNote}>
-          Nesta demonstração o link enviado é o da NexuSync. No site publicado, sai com o domínio da loja.
-        </p>
       </figure>
     </section>
   );

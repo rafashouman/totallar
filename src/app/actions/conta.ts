@@ -4,14 +4,14 @@ import { ObjectId } from "mongodb";
 import { ACCOUNT_LIMITS, type Account } from "@/components/ferragem/account-hint";
 import { EMAIL, type CustomerOrder } from "@/components/ferragem/order-model";
 import {
-  closeSession, consumeResetToken, createResetToken, currentCustomer, customers, deleteAccount, hashPassword, openSession, passwordMatches, refreshHint, replacePassword,
+  closeSession, consumeResetToken, consumeVerifyToken, createResetToken, createVerifyToken, currentCustomer, customers, deleteAccount, hashPassword, openSession, passwordMatches, refreshHint, replacePassword,
   requireCustomer, type CustomerDoc,
 } from "@/lib/customer-auth";
 import { clientIp, overLimit } from "@/lib/limits";
-import { mailReady, sendPasswordEmail } from "@/lib/mail";
+import { mailReady, sendPasswordEmail, sendVerifyEmail } from "@/lib/mail";
 import { listCustomerOrders } from "@/lib/orders";
 
-export type AccountErrors = Partial<Record<"name" | "email" | "phone" | "password" | "consent" | "current", string>>;
+export type AccountErrors = Partial<Record<"name" | "email" | "phone" | "password" | "consent" | "current" | "cep", string>>;
 export type AccountResult = { ok: true } | { ok: false; errors?: AccountErrors; message?: string };
 
 const QUARTER = 15 * 60 * 1000;
@@ -35,6 +35,13 @@ function profile(raw: unknown) {
   return { name, phone, address, errors };
 }
 
+/** Gera o link e envia sem esperar: a resposta ao cliente não depende do servidor de e-mail. */
+function sendVerification(customer: Pick<CustomerDoc, "_id" | "email" | "name">) {
+  void createVerifyToken(customer)
+    .then((token) => sendVerifyEmail(customer.email, customer.name, token))
+    .catch((error) => console.error("Verify e-mail failed.", error instanceof Error ? error.name : ""));
+}
+
 const emailOf = (value: unknown) => {
   const email = text(value, ACCOUNT_LIMITS.email).toLowerCase();
   return EMAIL.test(email) ? email : null;
@@ -49,6 +56,7 @@ export async function cadastrarCliente(input: { name: string; email: string; pho
   const { name, phone, address, errors } = profile(input);
   const email = emailOf(input.email);
   if (!email) errors.email = "Informe um e-mail válido.";
+  if (address.cep.length !== 8) errors.cep = "Informe o CEP, com 8 números.";
   const weak = passwordError(input.password);
   if (weak) errors.password = weak;
   if (input.consent !== true) errors.consent = "Para criar a conta, é preciso aceitar a política de privacidade.";
@@ -56,8 +64,11 @@ export async function cadastrarCliente(input: { name: string; email: string; pho
   try {
     if (await overLimit(`cadastro:${await clientIp()}`, 10, 60 * 60 * 1000)) return { ok: false, message: "Muitos cadastros seguidos. Aguarde um pouco e tente de novo." };
     const now = new Date();
+    // Sem SMTP não há como confirmar: a conta nasce liberada para não travar o cliente.
+    const verify = mailReady();
     const customer: CustomerDoc = {
       _id: new ObjectId(), email, name, phone, address, ...(await hashPassword(input.password)), authVersion: 0, consentAt: now, createdAt: now, updatedAt: now,
+      ...(verify ? { emailVerify: { tokenHash: "", expiresAt: now, sentAt: now } } : {}),
     };
     try {
       await (await customers()).insertOne(customer);
@@ -66,6 +77,7 @@ export async function cadastrarCliente(input: { name: string; email: string; pho
       throw error;
     }
     await openSession(customer);
+    if (verify) sendVerification(customer);
     return { ok: true };
   } catch (error) {
     console.error("Customer sign-up failed.", error instanceof Error ? error.name : "");
@@ -99,7 +111,37 @@ export async function sairCliente() {
 const toAccount = (customer: CustomerDoc): Account => ({
   name: customer.name, email: customer.email, phone: customer.phone,
   address: { ...{ cep: "", street: "", number: "", district: "", city: "", reference: "" }, ...customer.address },
+  ...(customer.emailVerify ? { emailPending: true } : {}),
 });
+
+/** Reenvia o link de confirmação para o e-mail da conta. */
+export async function reenviarConfirmacao(): Promise<AccountResult> {
+  try {
+    const customer = await requireCustomer();
+    if (!customer) return { ok: false, message: "Sua sessão terminou. Entre de novo." };
+    if (!customer.emailVerify) return { ok: true };
+    if (!mailReady()) return { ok: false, message: "O envio de e-mail está fora do ar. Fale com a loja pelo WhatsApp." };
+    if (await overLimit(`confirmar:${customer._id.toHexString()}`, 3, QUARTER)) {
+      return { ok: false, message: "Já enviamos alguns links agora há pouco. Confira a caixa de spam ou tente daqui a 15 minutos." };
+    }
+    sendVerification(customer);
+    return { ok: true };
+  } catch {
+    return DOWN;
+  }
+}
+
+/** Confirma o e-mail pelo link recebido. */
+export async function confirmarEmail(token: string): Promise<AccountResult> {
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return { ok: false, message: "Link inválido. Peça outro em Minha conta." };
+  try {
+    if (await overLimit(`confirmar-ip:${await clientIp()}`, 30, QUARTER)) return { ok: false, message: "Muitas tentativas. Aguarde alguns minutos." };
+    const customer = await consumeVerifyToken(token);
+    return customer ? { ok: true } : { ok: false, message: "Este link venceu ou já foi usado. Entre na sua conta e peça outro." };
+  } catch {
+    return DOWN;
+  }
+}
 
 /** Dados de quem está logado, para preencher o carrinho. `null` sem sessão. */
 export async function minhaConta(): Promise<Account | null> {

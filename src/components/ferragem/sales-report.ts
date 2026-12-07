@@ -1,6 +1,5 @@
 /** Contas do dashboard de vendas. Só vendas registradas; nada de previsão. Valores em centavos. */
 import { GESTAO_TIME_ZONE } from "@/components/gestao/model";
-import { CATEGORIES } from "./catalog-data";
 import { paymentLabel, type Sale } from "./order-model";
 import { dayKey } from "./panel-utils";
 
@@ -105,9 +104,8 @@ export function byProduct(sales: readonly Sale[]): ProductRow[] {
   return [...map.values()].map((row) => ({ ...row, total: Math.round(row.total) })).sort((a, b) => b.total - a.total);
 }
 
-const categoryName = new Map(CATEGORIES.map((category) => [category.slug, category.name]));
-
-export function report(sales: readonly Sale[]) {
+/** `names`: nome de cada categoria pelo slug gravado na venda. */
+export function report(sales: readonly Sale[], names: ReadonlyMap<string, string>) {
   const amount = sales.reduce((sum, sale) => sum + sale.amount, 0);
   const products = byProduct(sales);
   // Margem só das vendas em que todo item tem custo cadastrado: o resto não dá para saber.
@@ -116,7 +114,7 @@ export function report(sales: readonly Sale[]) {
   const cost = costed.reduce((sum, sale) => sum + sale.items.reduce((total, item) => total + item.cost! * item.qty, 0), 0);
   const categories = new Map<string, number>();
   for (const row of products) {
-    const name = categoryName.get(row.category) ?? "Sem categoria";
+    const name = names.get(row.category) ?? "Sem categoria";
     categories.set(name, (categories.get(name) ?? 0) + row.total);
   }
   const sold = products.reduce((sum, row) => sum + row.total, 0);

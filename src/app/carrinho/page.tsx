@@ -4,7 +4,7 @@ import s from "@/components/ferragem/ferragem.module.css";
 import { nexuSyncMetadata } from "@/lib/site-metadata";
 
 export const metadata = nexuSyncMetadata({
-  title: `Carrinho | Demo ${STORE.name}`,
+  title: `Carrinho | ${STORE.name}`,
   description: "Revise os produtos e as quantidades e envie o pedido para a loja pelo WhatsApp.",
   path: cartPath,
   noindex: true,

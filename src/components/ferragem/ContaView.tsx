@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Download, Link2, LogOut, RotateCcw } from "lucide-react";
-import { carregarConta, excluirConta, sairCliente, salvarConta, trocarSenha } from "@/app/actions/conta";
+import { Download, Link2, LogOut, MailWarning, RotateCcw } from "lucide-react";
+import { carregarConta, excluirConta, reenviarConfirmacao, sairCliente, salvarConta, trocarSenha } from "@/app/actions/conta";
 import { ACCOUNT_LIMITS, type Account } from "./account-hint";
 import { AddressFields } from "./AddressFields";
 import { STORE, cartPath, money, planText } from "./catalog-data";
@@ -29,6 +29,32 @@ function Progress({ order }: { order: CustomerOrder }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Aviso de e-mail sem confirmação, com botão para mandar outro link. */
+function VerifyNotice({ email }: { email: string }) {
+  const [state, setState] = useState<{ busy: boolean; text: string }>({ busy: false, text: "" });
+
+  async function resend() {
+    setState({ busy: true, text: "" });
+    try {
+      const result = await reenviarConfirmacao();
+      setState({ busy: false, text: result.ok ? `Enviamos um novo link para ${email}. Confira também a caixa de spam.` : result.message ?? "Não foi possível enviar agora." });
+    } catch {
+      setState({ busy: false, text: "Sem conexão. Tente de novo." });
+    }
+  }
+
+  return (
+    <div className={s.verifyNotice} role="region" aria-label="Confirmação de e-mail">
+      <MailWarning size={22} aria-hidden="true" />
+      <div>
+        <p><strong>Confirme seu e-mail para enviar pedidos.</strong> Mandamos um link para {email}.</p>
+        <p aria-live="polite">{state.text}</p>
+      </div>
+      <button type="button" className={s.ask} onClick={resend} disabled={state.busy}>{state.busy ? "Enviando…" : "Reenviar link"}</button>
+    </div>
   );
 }
 
@@ -88,6 +114,7 @@ export function ContaView() {
         </div>
         <button type="button" className={s.ask} onClick={leave}><LogOut size={18} aria-hidden="true" />Sair</button>
       </div>
+      {account.emailPending && <VerifyNotice email={account.email} />}
 
       <div className={s.account}>
         <section aria-labelledby="meus-pedidos">

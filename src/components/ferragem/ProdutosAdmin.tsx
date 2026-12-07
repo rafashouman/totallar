@@ -4,12 +4,13 @@ import { useRef, useState, type FormEvent } from "react";
 import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { deleteFerragemProduct, saveFerragemProduct, setFerragemProductActive } from "@/app/actions/ferragemProdutos";
 import g from "@/components/gestao/gestao.module.css";
-import { CATEGORIES, discountPercent, installmentText, money, productPath, } from "./catalog-data";
+import s from "./ferragem.module.css";
+import { categoryNames, departments, discountPercent, installmentText, money, productPath, subcategoriesOf, type Category } from "./catalog-data";
 import { download, normalize } from "./panel-utils";
 import { PhotoManager } from "./PhotoManager";
 import { ProductImport } from "./ProductImport";
 import { exportCsv } from "./product-csv";
-import { ICON_KEYS, LIMITS, fromInput, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
+import { LIMITS, fromInput, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
 
 const PAGE = 60;
 
@@ -20,12 +21,14 @@ const FILTERS = [
   { id: "todos", label: "Todos" },
 ] as const;
 
-const categoryName = new Map(CATEGORIES.map((category) => [category.slug, category.name]));
 type Editing = { mode: "novo" | "editar"; input: ProductInput; errors: FieldErrors };
 
 /** Cadastro de produtos pelo lojista: lista, busca, criar, editar, duplicar e tirar da loja. */
-export function ProdutosAdmin({ products, reload, onExpired }: {
+export function ProdutosAdmin({ products, categories: loadedCategories, reload, onExpired, onCategories }: {
   products: readonly AdminProduct[] | null;
+  categories: readonly Category[] | null;
+  /** Leva para a aba de categorias. */
+  onCategories: () => void;
   reload: () => Promise<void>;
   onExpired: () => void;
 }) {
@@ -42,12 +45,15 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
   const [notice, setNotice] = useState("");
 
   const list = products ?? [];
+  const categories = loadedCategories ?? [];
+  const categoryName = categoryNames(categories);
+  const tops = departments(categories);
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   const shown = list.filter((product) => {
     if (filter === "ativos" && !product.active) return false;
     if (filter === "inativos" && product.active) return false;
     if (filter === "sem-foto" && product.image) return false;
-    const haystack = normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""} ${categoryName.get(product.category) ?? ""}`);
+    const haystack = normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""} ${categoryName.get(product.category) ?? ""} ${product.subcategory ? categoryName.get(product.subcategory) ?? "" : ""}`);
     return terms.every((term) => haystack.includes(term));
   });
 
@@ -70,7 +76,7 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
     event.preventDefault();
     if (!editing) return;
     const input = { ...editing.input, slug: editing.input.slug || slugify(editing.input.name) };
-    const check = fromInput(input);
+    const check = fromInput(input, categories);
     if (!check.product) { setEditing({ ...editing, input, errors: check.errors }); return; }
     setBusy("form");
     try {
@@ -149,7 +155,7 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
     try {
       const snapshot = await listFerragemStock();
       if (!snapshot) { onExpired(); return; }
-      download("produtos.csv", exportCsv(list, new Map(snapshot.levels.map((level) => [level.key, level]))));
+      download("produtos.csv", exportCsv(list, new Map(snapshot.levels.map((level) => [level.key, level])), categories));
     } catch {
       setNotice("Não foi possível exportar. Tente de novo.");
     }
@@ -171,7 +177,8 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
   }
 
   const err = (key: keyof ProductInput) => editing?.errors[key] && <span className={g.fieldError}>{editing.errors[key]}</span>;
-  const preview = editing ? fromInput({ ...editing.input, slug: editing.input.slug || slugify(editing.input.name) }).product : null;
+  const preview = editing ? fromInput({ ...editing.input, slug: editing.input.slug || slugify(editing.input.name) }, categories).product : null;
+  const subs = editing?.input.category ? subcategoriesOf(categories, editing.input.category) : [];
 
   return (
     <section className={g.module} aria-labelledby="gestao-produtos">
@@ -190,31 +197,35 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
         <div><dt>Na loja</dt><dd>{list.filter((p) => p.active).length}</dd><span>visíveis para o cliente</span></div>
         <div><dt>Fora da loja</dt><dd>{list.filter((p) => !p.active).length}</dd><span>guardados no cadastro</span></div>
         <div><dt>Em oferta</dt><dd>{list.filter((p) => p.active && discountPercent(p) > 0).length}</dd><span>com preço &quot;de&quot;</span></div>
-        <div><dt>Sem foto</dt><dd>{list.filter((p) => p.active && !p.image).length}</dd><span>mostram o ícone</span></div>
+        <div><dt>Sem foto</dt><dd>{list.filter((p) => p.active && !p.image).length}</dd><span>mostram a imagem padrão</span></div>
       </dl>
 
-      {importing && products && <ProductImport products={products} reload={reload} onExpired={onExpired} onExport={exportAll} />}
+      {importing && products && <ProductImport products={products} categories={categories} reload={reload} onExpired={onExpired} onExport={exportAll} />}
 
       {editing && (
         <form className={g.productForm} onSubmit={save} noValidate>
           <h3>{editing.mode === "novo" ? "Novo produto" : `Editar · ${editing.input.name}`}</h3>
           <div className={g.formGrid}>
             <label className={g.wide}>Nome<input value={editing.input.name} maxLength={LIMITS.name} required onChange={(e) => update("name", e.target.value)} />{err("name")}</label>
-            <label>Código (SKU)<input value={editing.input.sku} maxLength={20} disabled={editing.mode === "editar"} onChange={(e) => update("sku", e.target.value.toUpperCase())} placeholder="FM-1010" />{err("sku")}</label>
+            <label>Código (SKU)<input value={editing.input.sku} maxLength={LIMITS.sku} disabled={editing.mode === "editar"} onChange={(e) => update("sku", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder="FM1010" />{err("sku")}</label>
             <label>Link do produto
               <input value={editing.input.slug || slugify(editing.input.name)} disabled={editing.mode === "editar"} onChange={(e) => update("slug", slugify(e.target.value))} />
               <small>{editing.mode === "editar" ? "O link não muda depois de publicado." : "Gerado pelo nome; pode ajustar antes de salvar."}</small>{err("slug")}
             </label>
             <label>Marca<input value={editing.input.brand} maxLength={LIMITS.brand} onChange={(e) => update("brand", e.target.value)} />{err("brand")}</label>
-            <label>Categoria
-              <select value={editing.input.category} onChange={(e) => update("category", e.target.value)}>
-                {CATEGORIES.map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}
-              </select>{err("category")}
+            <label>Departamento
+              <select value={editing.input.category} onChange={(e) => { update("category", e.target.value); update("subcategory", ""); }}>
+                <option value="">Escolha…</option>
+                {tops.map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}
+              </select>
+              {tops.length === 0 && <small>Nenhum departamento ainda. <button type="button" className={s.linkButton} onClick={onCategories}>Criar em Categorias</button></small>}
+              {err("category")}
             </label>
-            <label>Ícone (sem foto)
-              <select value={editing.input.icon} onChange={(e) => update("icon", e.target.value)}>
-                {ICON_KEYS.map((icon) => <option key={icon} value={icon}>{icon}</option>)}
-              </select>{err("icon")}
+            <label>Subcategoria (opcional)
+              <select value={editing.input.subcategory} disabled={subs.length === 0} onChange={(e) => update("subcategory", e.target.value)}>
+                <option value="">{subs.length ? "Nenhuma" : "Este departamento não tem subcategorias"}</option>
+                {subs.map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}
+              </select>{err("subcategory")}
             </label>
             <label>Unidade<input value={editing.input.unit} maxLength={LIMITS.unit} onChange={(e) => update("unit", e.target.value)} placeholder="unidade, kit, rolo, saco" /></label>
             <label>Preço &quot;de&quot; (opcional)<input inputMode="decimal" value={editing.input.listPrice} onChange={(e) => update("listPrice", e.target.value)} placeholder="59,90" />{err("listPrice")}</label>
@@ -268,7 +279,7 @@ export function ProdutosAdmin({ products, reload, onExpired }: {
               {shown.length === 0 && <tr><td colSpan={5} className={g.empty}>Nenhum produto com esse filtro.</td></tr>}
               {shown.slice(0, limit).map((product) => (
                 <tr key={product.slug} data-state={product.active ? "ok" : "sem-controle"}>
-                  <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category)} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}</small></th>
+                  <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category) ?? "Sem departamento"}{product.subcategory ? ` › ${categoryName.get(product.subcategory) ?? ""}` : ""} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}</small></th>
                   <td className={g.num}>{money(product.cashPrice)}{product.listPrice ? <small className={g.strike}>{money(product.listPrice)}</small> : null}</td>
                   <td>{installmentText(product.cardPrice)}</td>
                   <td><span className={g.badge} data-state={product.active ? "ok" : "sem-controle"}>{product.active ? "Na loja" : "Fora da loja"}</span></td>

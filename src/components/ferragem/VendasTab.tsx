@@ -5,7 +5,7 @@ import { Download } from "lucide-react";
 import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { pairs, stalled, weekdays } from "@/components/gestao/insights";
 import type { ResultOrder, StockLevel } from "@/components/gestao/model";
-import { money } from "./catalog-data";
+import { categoryNames, money, type Category } from "./catalog-data";
 import { ChartCard, ColumnChart, RankChart } from "./Graficos";
 import { paymentLabel } from "./order-model";
 import { csvMoney, dateOf, downloadCsv, whenOf } from "./panel-utils";
@@ -20,7 +20,7 @@ const whole = (value: number) => Math.round(value).toLocaleString("pt-BR");
 const salesCount = (count: number) => `${count} ${count === 1 ? "venda" : "vendas"}`;
 
 /** Dashboard de vendas: só pedidos fechados. */
-export function VendasTab({ products, onExpired }: { products: readonly AdminProduct[] | null; onExpired: () => void }) {
+export function VendasTab({ products, categories, onExpired }: { products: readonly AdminProduct[] | null; categories: readonly Category[] | null; onExpired: () => void }) {
   const state = useReport(onExpired);
   const { data, error, loading } = state;
   const [metric, setMetric] = useState<"valor" | "vendas">("valor");
@@ -47,10 +47,10 @@ export function VendasTab({ products, onExpired }: { products: readonly AdminPro
     sales.forEach((sale) => { byHour[saleHour(sale.orderedAt)] += 1; });
     const onSale = (products ?? []).filter((product) => product.active).map((product) => ({ key: product.sku, name: product.name }));
     return {
-      sales, period, byHour, numbers: report(sales), chart: buckets(sales, period),
+      sales, period, byHour, numbers: report(sales, categoryNames(categories ?? [])), chart: buckets(sales, period),
       week: weekdays(results, end, Math.max(7, days)), together: pairs(results, end, days), idle: stalled(results, onSale, end, days, stock),
     };
-  }, [data, products, stock]);
+  }, [data, products, stock, categories]);
 
   const previous = data?.report.previous ?? null;
   const range = view ? (view.period.from === view.period.to ? longDay(view.period.from) : `${longDay(view.period.from)} a ${longDay(view.period.to)}`) : "";

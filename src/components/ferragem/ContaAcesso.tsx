@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleCheckBig, MapPinCheck, MessageCircle, PackageSearch, RotateCcw, type LucideIcon } from "lucide-react";
-import { cadastrarCliente, definirNovaSenha, entrarCliente, pedirNovaSenha, type AccountErrors, type AccountResult } from "@/app/actions/conta";
+import { cadastrarCliente, confirmarEmail, definirNovaSenha, entrarCliente, pedirNovaSenha, type AccountErrors, type AccountResult } from "@/app/actions/conta";
 import { ACCOUNT_LIMITS, type AccountAddress } from "./account-hint";
 import { AddressFields } from "./AddressFields";
 import { STORE, storeWhatsApp } from "./catalog-data";
@@ -71,7 +71,7 @@ export function useAccountForm(prefix: string) {
     setErrors(result.errors ?? {});
     setMessage(result.message ?? "");
     const first = Object.keys(result.errors ?? {})[0];
-    if (first) document.getElementById(`${prefix}-${first}`)?.focus();
+    if (first) (document.getElementById(`${prefix}-${first}`) ?? document.getElementById(`${prefix}-endereco-${first}`))?.focus();
     return false;
   }
   return { busy, errors, message, run };
@@ -141,8 +141,8 @@ export function CadastroForm({ back }: { back: string }) {
           <TextField id="cadastro-password" label="Senha" type="password" autoComplete="new-password" maxLength={ACCOUNT_LIMITS.passwordMax} value={password} onChange={(event) => setPassword(event.target.value)} error={errors.password} hint={`Pelo menos ${ACCOUNT_LIMITS.passwordMin} caracteres.`} />
         </fieldset>
         <fieldset className={s.accountBlock}>
-          <legend>Onde você recebe <small>(opcional, dá para preencher depois)</small></legend>
-          <AddressFields prefix="cadastro-endereco" value={address} onChange={(next) => setTyped((now) => ({ ...now, address: next }))} />
+          <legend>Onde você recebe <small>(o CEP é obrigatório; o resto dá para preencher depois)</small></legend>
+          <AddressFields prefix="cadastro-endereco" value={address} errors={{ cep: errors.cep }} onChange={(next) => setTyped((now) => ({ ...now, address: next }))} />
         </fieldset>
         <div className={s.trap} aria-hidden="true">
           <label htmlFor="cadastro-site">Deixe em branco</label>
@@ -215,6 +215,35 @@ export function RedefinirForm() {
         <button type="submit" className={s.primary} disabled={busy}>{busy ? "Salvando…" : "Salvar e entrar"}</button>
       </form>
       <p className={s.accessLinks}><Link href="/recuperar-senha">Pedir outro link</Link></p>
+    </AccessFrame>
+  );
+}
+
+/** Página aberta pelo link do e-mail. O token vem depois do #, fora dos registros do servidor. */
+export function ConfirmarEmail() {
+  const [state, setState] = useState<{ status: "conferindo" | "ok" | "erro"; message?: string }>({ status: "conferindo" });
+
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
+    let alive = true;
+    confirmarEmail(token)
+      .then((result) => { if (alive) setState(result.ok ? { status: "ok" } : { status: "erro", message: result.message }); })
+      .catch(() => { if (alive) setState({ status: "erro", message: "Sem conexão. Recarregue a página para tentar de novo." }); });
+    return () => { alive = false; };
+  }, []);
+
+  return (
+    <AccessFrame kicker="Sua conta" title={state.status === "ok" ? "E-mail confirmado" : "Confirmar e-mail"}>
+      <div role="status" aria-live="polite">
+        {state.status === "conferindo" && <p>Conferindo o link…</p>}
+        {state.status === "ok" && <p>Pronto! Sua conta está liberada para enviar pedidos.</p>}
+        {state.status === "erro" && <p className={s.fieldError}>{state.message}</p>}
+      </div>
+      <p className={s.accessLinks}>
+        {state.status === "ok"
+          ? <Link href={STORE.basePath || "/"}>Ver o catálogo</Link>
+          : <Link href="/conta">Ir para Minha conta</Link>}
+      </p>
     </AccessFrame>
   );
 }

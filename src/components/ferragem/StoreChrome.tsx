@@ -1,13 +1,15 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Clock, Hammer, MapPin, MessageCircle, ShoppingCart, UserRound, type LucideIcon } from "lucide-react";
-import { CATEGORIES, STORE, cartPath, painelPath, storeWhatsApp } from "./catalog-data";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Clock, Hammer, MapPin, MessageCircle, Moon, Search, ShoppingCart, Sun, UserRound, X, type LucideIcon } from "lucide-react";
+import { STORE, cartPath, painelPath, storeWhatsApp, type Category } from "./catalog-data";
 import { accountHint } from "./account-hint";
 import { useCart } from "./cart-store";
+import { setTheme, useTheme } from "./theme-store";
+import { SEARCH_PARAM, setSearch, syncFiltersFromUrl, useSearch } from "./search-store";
 import { ICONS } from "./ProductArt";
 import s from "./ferragem.module.css";
 
@@ -76,13 +78,79 @@ function AccountLink() {
   );
 }
 
-export function StoreHeader() {
+/** Alterna entre claro e escuro. A escolha fica salva neste aparelho. */
+function ThemeToggle() {
+  const theme = useTheme();
+  const dark = theme === "escuro";
+  return (
+    <button
+      type="button"
+      className={s.themeButton}
+      onClick={() => setTheme(dark ? "claro" : "escuro")}
+      aria-label={dark ? "Usar tema claro" : "Usar tema escuro"}
+      title={dark ? "Tema claro" : "Tema escuro"}
+    >
+      {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+    </button>
+  );
+}
+
+/**
+ * Busca do topo, em todas as páginas. Na página inicial filtra a lista na hora;
+ * nas outras, Enter leva para a página inicial já com a busca feita.
+ */
+function HeaderSearch() {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const router = useRouter();
+  const query = useSearch();
+  const home = STORE.basePath || "/";
+  const onHome = pathname === home;
+
+  useEffect(() => syncFiltersFromUrl(), [pathname, params]);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const text = query.trim();
+    if (onHome) {
+      document.getElementById("produtos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    router.push(text ? `${home}?${SEARCH_PARAM}=${encodeURIComponent(text)}#produtos` : home);
+  }
+
+  return (
+    <form className={s.headerSearch} role="search" onSubmit={submit}>
+      <Search size={18} aria-hidden="true" />
+      <label htmlFor="busca-topo" className={s.srOnly}>Buscar na loja</label>
+      <input
+        id="busca-topo"
+        type="search"
+        enterKeyHint="search"
+        value={query}
+        maxLength={80}
+        onChange={(event) => setSearch(event.target.value, onHome)}
+        placeholder="Buscar produto, marca ou código"
+        autoComplete="off"
+      />
+      {query && (
+        <button type="button" onClick={() => setSearch("", onHome)} aria-label="Limpar busca" className={s.clear}>
+          <X size={16} aria-hidden="true" />
+        </button>
+      )}
+    </form>
+  );
+}
+
+/** `categories`: só os departamentos, na ordem do painel. */
+export function StoreHeader({ categories }: { categories: readonly Category[] }) {
   return (
     <header className={s.header}>
       <div className={s.headerInner}>
         <Link href={STORE.basePath || "/"} className={s.brand} aria-label={STORE.logo ? `${STORE.name}, início do catálogo` : undefined}>
           <Brand />
         </Link>
+        <HeaderSearch />
         {(STORE.city || STORE.hours) && (
           <ul className={s.headerInfo}>
             {STORE.city && <li><MapPin size={15} aria-hidden="true" />{STORE.city}</li>}
@@ -94,19 +162,20 @@ export function StoreHeader() {
           <span>Falar com a loja</span>
           <span className={s.srOnly}> pelo WhatsApp (abre em nova aba)</span>
         </a>
+        <ThemeToggle />
         <AccountLink />
         <CartLink />
       </div>
-      <CategoryNav />
+      <CategoryNav categories={categories} />
     </header>
   );
 }
 
-function CategoryNav() {
+function CategoryNav({ categories }: { categories: readonly Category[] }) {
   const pathname = usePathname();
   const items: { href: string; label: string; icon: LucideIcon | null }[] = [
     { href: STORE.basePath || "/", label: "Todos", icon: null },
-    ...CATEGORIES.map((category) => ({ href: `${STORE.basePath}/categoria/${category.slug}`, label: category.short, icon: ICONS[category.icon] })),
+    ...categories.map((category) => ({ href: `${STORE.basePath}/categoria/${category.slug}`, label: category.short || category.name, icon: ICONS[category.icon] ?? null })),
   ];
   return (
     <nav className={s.catNav} aria-label="Categorias">
@@ -142,10 +211,6 @@ export function StoreFooter() {
         <div>
           <p className={s.footerNote}>
             Monte o carrinho e envie o pedido pelo WhatsApp: a loja confirma preço, estoque e entrega.
-          </p>
-          <p className={s.footerNote}>
-            Demonstração criada pela <Link href="/criacao-de-sites">NexuSync</Link>: produtos, marcas e preços são
-            ilustrativos e não representam o estoque da loja.
           </p>
           <p className={s.footerNote}>
             <Link href="/conta" prefetch={false}>Minha conta</Link> · <Link href="/privacidade">Privacidade</Link> ·{" "}

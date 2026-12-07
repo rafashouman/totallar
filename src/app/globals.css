@@ -8,6 +8,12 @@ body {
   margin: 0;
 }
 
+/* Fundo da janela e controles nativos (rolagem, campos) acompanham o tema. */
+html[data-theme="escuro"] {
+  color-scheme: dark;
+  background: #0f1419;
+}
+
 a {
   color: inherit;
   text-decoration: inherit;

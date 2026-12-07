@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { CreditCard, Info, MessageCircle, Weight } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import {
-  STORE, getCategory, installmentLabel, money, productPath, productPhotos, storeWhatsApp, type Product,
+  STORE, siteUrl, findCategory, installmentLabel, money, productPath, productPhotos, storeWhatsApp, type Product,
 } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct } from "@/lib/ferragem-catalog";
+import { getCategories } from "@/lib/ferragem-categories";
 import { AddToCart } from "@/components/ferragem/AddToCart";
 import { DeliveryCheck } from "@/components/ferragem/DeliveryCheck";
 import { PriceBlock } from "@/components/ferragem/ProductCard";
@@ -18,7 +19,7 @@ import { SharePanel } from "@/components/ferragem/SharePanel";
 import { goesWith, similarTo } from "@/components/ferragem/suggestions";
 import s from "@/components/ferragem/ferragem.module.css";
 
-const SITE = "https://nexusync.online";
+const SITE = siteUrl;
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -56,7 +57,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductPage({ params }: Props) {
   const product = await getCatalogProduct((await params).slug);
   if (!product) notFound();
-  const category = getCategory(product.category)!;
+  const categories = await getCategories();
+  const category = findCategory(categories, product.category);
+  const subcategory = findCategory(categories, product.subcategory);
   const photos = productPhotos(product);
   const path = productPath(product);
   const catalog = await getCatalog();
@@ -73,7 +76,7 @@ export default async function ProductPage({ params }: Props) {
           name: product.name,
           sku: product.sku,
           description: product.summary || product.name,
-          category: category.name,
+          ...(category ? { category: category.name } : {}),
           brand: { "@type": "Brand", name: product.brand },
           image: `${SITE}${path}/imagem`,
           url: `${SITE}${path}`,
@@ -92,8 +95,8 @@ export default async function ProductPage({ params }: Props) {
           "@type": "BreadcrumbList",
           itemListElement: [
             { "@type": "ListItem", position: 1, name: "Catálogo", item: `${SITE}${STORE.basePath || "/"}` },
-            { "@type": "ListItem", position: 2, name: category.name, item: `${SITE}${STORE.basePath}/categoria/${category.slug}` },
-            { "@type": "ListItem", position: 3, name: product.name, item: `${SITE}${path}` },
+            ...(category ? [{ "@type": "ListItem", position: 2, name: category.name, item: `${SITE}${STORE.basePath}/categoria/${category.slug}` }] : []),
+            { "@type": "ListItem", position: category ? 3 : 2, name: product.name, item: `${SITE}${path}` },
           ],
         }}
       />
@@ -101,7 +104,8 @@ export default async function ProductPage({ params }: Props) {
       <div className={s.wrap}>
         <ol className={s.crumbs} aria-label="Você está em">
           <li><Link href={STORE.basePath || "/"}>Catálogo</Link></li>
-          <li><Link href={`${STORE.basePath}/categoria/${category.slug}`}>{category.name}</Link></li>
+          {category && <li><Link href={`${STORE.basePath}/categoria/${category.slug}`}>{category.name}</Link></li>}
+          {category && subcategory && <li><Link href={`${STORE.basePath}/categoria/${category.slug}?sub=${subcategory.slug}`}>{subcategory.name}</Link></li>}
           <li aria-current="page">{product.name}</li>
         </ol>
 
@@ -160,7 +164,7 @@ export default async function ProductPage({ params }: Props) {
         </div>
 
         <ProductRow id="leve-junto" title="Leve junto" products={together} />
-        <ProductRow id="parecidos" title={`Veja também em ${category.name.toLowerCase()}`} products={similar} />
+        <ProductRow id="parecidos" title={category ? `Veja também em ${category.name.toLowerCase()}` : "Veja também"} products={similar} />
 
         <p className={s.notice}>
           <Info size={18} aria-hidden="true" />

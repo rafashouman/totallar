@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Download, FileUp, ImageUp } from "lucide-react";
 import { importFerragemProducts } from "@/app/actions/ferragemProdutos";
 import g from "@/components/gestao/gestao.module.css";
-import { money } from "./catalog-data";
+import { money, type Category } from "./catalog-data";
 import { download } from "./panel-utils";
 import { CSV_CHUNK, CSV_MAX_ROWS, buildRows, decodeCsv, readCsv, templateCsv, toCsv, type CsvItem, type CsvRow } from "./product-csv";
 import type { AdminProduct } from "./product-form";
@@ -18,8 +18,9 @@ type Loaded = { name: string; rows: CsvRow[]; items: CsvItem[]; unknown: string[
 type Failure = { line: number; sku: string; text: string };
 
 /** Cadastro por arquivo: lê, confere, mostra o que vai mudar e só então grava. */
-export function ProductImport({ products, reload, onExpired, onExport }: {
+export function ProductImport({ products, categories, reload, onExpired, onExport }: {
   products: readonly AdminProduct[];
+  categories: readonly Category[];
   reload: () => Promise<void>;
   onExpired: () => void;
   onExport: () => void;
@@ -41,7 +42,7 @@ export function ProductImport({ products, reload, onExpired, onExport }: {
     try {
       const { rows, unknown, error: problem } = readCsv(decodeCsv(await file.arrayBuffer()));
       if (problem) { setError(problem); return; }
-      setLoaded({ name: file.name, rows, unknown, items: buildRows(rows, products) });
+      setLoaded({ name: file.name, rows, unknown, items: buildRows(rows, products, categories) });
     } catch {
       setError("Não conseguimos ler esse arquivo. Confira se ele está em CSV.");
     }
@@ -127,7 +128,7 @@ export function ProductImport({ products, reload, onExpired, onExport }: {
         </label>
         <label className={p.drop}>
           <ImageUp size={26} aria-hidden="true" />
-          <span><strong>Enviar fotos em lote</strong>o nome de cada foto é o código do produto, como FM-1010.jpg</span>
+          <span><strong>Enviar fotos em lote</strong>o nome de cada foto é o código do produto, como FM1010.jpg</span>
           <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple onChange={(event) => { sendPhotos(event.target.files); event.target.value = ""; }} />
         </label>
       </div>

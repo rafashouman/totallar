@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { STORE } from "@/components/ferragem/catalog-data";
 
-const previewImage = "/images/og-nexusync.jpg";
+const previewImage = "/images/ferragem/hero-obra.webp";
 
 export function nexuSyncMetadata({
   title,
@@ -26,7 +27,7 @@ export function nexuSyncMetadata({
       description,
       type: "website",
       locale: "pt_BR",
-      siteName: "NexuSync",
+      siteName: STORE.name,
       url: path,
       images: [{ url: image, alt: title }],
     },

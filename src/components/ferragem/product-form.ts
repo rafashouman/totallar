@@ -2,15 +2,12 @@
  * Cadastro de produtos pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * O servidor sempre revalida: o navegador só ajuda a mostrar o erro antes de enviar.
  */
-import { CATEGORIES, productPhotos, type IconKey, type Product } from "./catalog-data";
+import { productPhotos, type Category, type Product } from "./catalog-data";
 
-export const ICON_KEYS = [
-  "hammer", "wrench", "ruler", "drill", "zap", "plug", "cable", "lightbulb",
-  "shower", "droplets", "paint", "brush", "spray", "brick", "shovel", "construction",
-  "bolt", "lock", "key", "sprout", "scissors", "toolbox", "fan", "lamp", "container", "layers",
-] as const satisfies readonly IconKey[];
+export const LIMITS = { name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99 } as const;
 
-export const LIMITS = { name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, maxPrice: 99_999_99 } as const;
+/** Código do produto (SKU): de 1 a 11 letras sem acento e números. */
+export const SKU = /^[A-Z0-9]{1,11}$/;
 
 /** Produto como o painel vê: com situação (ativo aparece na loja) e ordem na lista. */
 export type AdminProduct = Product & {
@@ -30,7 +27,8 @@ export type ProductInput = {
   name: string;
   brand: string;
   category: string;
-  icon: string;
+  /** Subcategoria (slug) ou vazio. */
+  subcategory: string;
   unit: string;
   listPrice: string;
   cashPrice: string;
@@ -88,8 +86,8 @@ export function toInput(product?: StoredProduct): ProductInput {
     sku: product?.sku ?? "",
     name: product?.name ?? "",
     brand: product?.brand ?? "",
-    category: product?.category ?? CATEGORIES[0].slug,
-    icon: product?.icon ?? CATEGORIES[0].icon,
+    category: product?.category ?? "",
+    subcategory: product?.subcategory ?? "",
     unit: product?.unit ?? "unidade",
     listPrice: moneyInput(product?.listPrice),
     cashPrice: moneyInput(product?.cashPrice),
@@ -118,15 +116,15 @@ export function replaceMainPhoto(current: Pick<Product, "image" | "images">, nex
   return { image: next, images: current.image ? kept.map((path) => (path === current.image ? next : path)) : [next, ...kept] };
 }
 
-/** Valida e monta o produto. `errors` vazio = pode salvar. */
-export function fromInput(raw: Partial<ProductInput>): { product: StoredProduct | null; errors: FieldErrors } {
+/** Valida e monta o produto contra as categorias cadastradas. `errors` vazio = pode salvar. */
+export function fromInput(raw: Partial<ProductInput>, categories: readonly Category[]): { product: StoredProduct | null; errors: FieldErrors } {
   const errors: FieldErrors = {};
   const name = line(raw.name, LIMITS.name);
   const slug = line(raw.slug, 80) || slugify(name);
   const sku = line(raw.sku, 20).toUpperCase();
   const brand = line(raw.brand, LIMITS.brand);
-  const category = line(raw.category, 40);
-  const icon = line(raw.icon, 20);
+  const category = line(raw.category, 80);
+  const subcategory = line(raw.subcategory, 80);
   const unit = line(raw.unit, LIMITS.unit) || "unidade";
   const badge = line(raw.badge, LIMITS.badge);
   const chosen = line(raw.image, LIMITS.image);
@@ -138,10 +136,10 @@ export function fromInput(raw: Partial<ProductInput>): { product: StoredProduct 
 
   if (name.length < 3) errors.name = "Informe o nome do produto.";
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) errors.slug = "Use só letras minúsculas, números e hífen.";
-  if (!/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(sku)) errors.sku = "Código com letras, números e hífen (ex.: FM-1001).";
+  if (!SKU.test(sku)) errors.sku = `Código com até ${LIMITS.sku} letras e números, sem espaço, hífen ou acento (ex.: FM1001).`;
   if (!brand) errors.brand = "Informe a marca.";
-  if (!CATEGORIES.some((item) => item.slug === category)) errors.category = "Escolha uma categoria.";
-  if (!(ICON_KEYS as readonly string[]).includes(icon)) errors.icon = "Escolha um ícone.";
+  if (!categories.some((item) => item.slug === category && !item.parent)) errors.category = "Escolha um departamento.";
+  else if (subcategory && !categories.some((item) => item.slug === subcategory && item.parent === category)) errors.subcategory = "Escolha uma subcategoria deste departamento.";
   if (photos.some((path) => path.includes("..") || !IMAGE_PATH.test(path))) errors.image = "Envie uma foto ou use o caminho de uma foto do site.";
   else if (photos.length > LIMITS.images) errors.image = `No máximo ${LIMITS.images} fotos por produto.`;
   const description = (typeof raw.description === "string" ? raw.description : "").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, LIMITS.description);
@@ -175,7 +173,7 @@ export function fromInput(raw: Partial<ProductInput>): { product: StoredProduct 
   if (Object.keys(errors).length) return { product: null, errors };
   return {
     product: {
-      slug, sku, name, brand, category, icon: icon as IconKey, unit,
+      slug, sku, name, brand, category, ...(subcategory ? { subcategory } : {}), unit,
       ...(typeof list === "number" ? { listPrice: list } : {}),
       cashPrice: cash as number,
       cardPrice: card as number,

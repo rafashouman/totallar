@@ -1,9 +1,9 @@
 "use client";
 
 import { useDeferredValue, useId, useState } from "react";
-import { Search, X } from "lucide-react";
-import { discountPercent, type Product } from "./catalog-data";
+import { discountPercent, type Category, type Product } from "./catalog-data";
 import { ProductCard } from "./ProductCard";
+import { setSearch, setSubFilter, useSearch, useSubFilter } from "./search-store";
 import s from "./ferragem.module.css";
 
 const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -13,9 +13,21 @@ const PAGE = 48;
 
 type Sort = "relevancia" | "menor-preco" | "maior-desconto";
 
-/** Busca, filtro de ofertas e ordenação sobre a lista recebida (todas ou uma categoria). */
-export function CatalogBrowser({ products, scopeLabel }: { products: Product[]; scopeLabel: string }) {
-  const [query, setQuery] = useState("");
+/**
+ * Filtro de ofertas e ordenação sobre a lista recebida (todas ou uma categoria).
+ * Com `searchable`, aplica também a busca do topo (página inicial).
+ */
+export function CatalogBrowser({ products, scopeLabel, searchable = false, subcategories = [] }: {
+  products: Product[];
+  scopeLabel: string;
+  searchable?: boolean;
+  /** Subcategorias do departamento: viram botões de filtro acima da lista. */
+  subcategories?: readonly Category[];
+}) {
+  const search = useSearch();
+  const chosen = useSubFilter();
+  const sub = subcategories.find((item) => item.slug === chosen);
+  const query = searchable ? search : "";
   const [onlyDeals, setOnlyDeals] = useState(false);
   const [sort, setSort] = useState<Sort>("relevancia");
   const [limit, setLimit] = useState(PAGE);
@@ -25,6 +37,7 @@ export function CatalogBrowser({ products, scopeLabel }: { products: Product[]; 
   const terms = normalize(deferred).split(/\s+/).filter(Boolean);
   const list = products
     .filter((product) => {
+      if (sub && product.subcategory !== sub.slug) return false;
       if (onlyDeals && discountPercent(product) === 0) return false;
       const haystack = normalize(`${product.name} ${product.brand} ${product.sku} ${product.summary}`);
       return terms.every((term) => haystack.includes(term));
@@ -37,24 +50,17 @@ export function CatalogBrowser({ products, scopeLabel }: { products: Product[]; 
 
   return (
     <div className={s.browser}>
-      <div className={s.tools} role="search">
-        <div className={s.searchBox}>
-          <Search size={18} aria-hidden="true" />
-          <label htmlFor={`${ids}-busca`} className={s.srOnly}>Buscar em {scopeLabel}</label>
-          <input
-            id={`${ids}-busca`}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar produto, marca ou código"
-            autoComplete="off"
-          />
-          {query && (
-            <button type="button" onClick={() => setQuery("")} aria-label="Limpar busca" className={s.clear}>
-              <X size={16} aria-hidden="true" />
+      {subcategories.length > 0 && (
+        <div className={s.subFilters} role="group" aria-label="Subcategorias">
+          <button type="button" aria-pressed={!sub} onClick={() => { setSubFilter(""); setLimit(PAGE); }}>Todas</button>
+          {subcategories.map((item) => (
+            <button key={item.slug} type="button" aria-pressed={sub?.slug === item.slug} onClick={() => { setSubFilter(item.slug); setLimit(PAGE); }}>
+              {item.name}
             </button>
-          )}
+          ))}
         </div>
+      )}
+      <div className={s.tools} role="search">
         <label className={s.toggle}>
           <input type="checkbox" checked={onlyDeals} onChange={(event) => setOnlyDeals(event.target.checked)} />
           <span>Só ofertas</span>
@@ -70,7 +76,8 @@ export function CatalogBrowser({ products, scopeLabel }: { products: Product[]; 
       </div>
 
       <p className={s.count} aria-live="polite">
-        {list.length === 1 ? "1 produto" : `${list.length} produtos`} em {scopeLabel}
+        {list.length === 1 ? "1 produto" : `${list.length} produtos`}
+        {deferred.trim() ? <> para “{deferred.trim()}” <button type="button" className={s.linkButton} onClick={() => setSearch("")}>limpar busca</button></> : <> em {sub ? sub.name.toLowerCase() : scopeLabel}</>}
       </p>
 
       {list.length ? (

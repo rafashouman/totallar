@@ -60,12 +60,16 @@ export function CartView() {
     return () => { alive = false; };
   }, [hydrated, slugs, retry]);
 
+  /** E-mail da conta ainda sem confirmação: o pedido só sai depois de confirmar. */
+  const [pendingEmail, setPendingEmail] = useState("");
+
   // Quem está logado não digita de novo: completa só o que estiver vazio.
   useEffect(() => {
     if (!hydrated || !accountHint()) return;
     let alive = true;
     minhaConta().then((account) => {
       if (!alive || !account) return;
+      setPendingEmail(account.emailPending ? account.email : "");
       const now = currentDelivery();
       const a = account.address;
       setDelivery({
@@ -239,6 +243,11 @@ export function CartView() {
             <p className={s.accountLine}>
               <UserRound size={16} aria-hidden="true" />
               <span><Link href="/entrar?volta=/carrinho">Entre</Link> ou <Link href="/cadastro?volta=/carrinho">crie sua conta</Link> para acompanhar o pedido. Dá para comprar sem conta.</span>
+            </p>
+          )}
+          {pendingEmail && (
+            <p className={s.fieldError} role="status">
+              Confirme seu e-mail para enviar o pedido: abra o link que mandamos para {pendingEmail}. <Link href="/conta">Pedir outro link</Link>
             </p>
           )}
 

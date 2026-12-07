@@ -4,6 +4,7 @@ import { updateTag } from "next/cache";
 import { CSV_CHUNK, buildRows, type CsvRow } from "@/components/ferragem/product-csv";
 import { fromInput, type AdminProduct, type FieldErrors, type ProductInput } from "@/components/ferragem/product-form";
 import { hasSession } from "@/lib/ferragem-auth";
+import { listAdminCategories } from "@/lib/ferragem-categories";
 import { CATALOG_TAG, deleteAdminProduct, listAdminProducts, saveAdminProduct, setAdminProductActive } from "@/lib/ferragem-catalog";
 import { setStockLevel } from "@/lib/gestao-stock";
 import { STOCK_BASE } from "@/lib/orders";
@@ -21,7 +22,7 @@ export type ProductSaveResult =
 export async function saveFerragemProduct(input: ProductInput, isNew: boolean, stock?: { qty: string; min: string }): Promise<ProductSaveResult> {
   if (!(await hasSession())) return { ok: false, reason: "expirou" };
   if (!input || typeof input !== "object") return { ok: false, reason: "erro", message: "Formulário inválido." };
-  const { product, errors } = fromInput(input);
+  const { product, errors } = fromInput(input, await listAdminCategories());
   if (!product) return { ok: false, reason: "erro", errors };
   const whole = (value: unknown) => (typeof value === "string" && /^\d{1,5}$/.test(value.trim()) ? Number(value) : undefined);
   const result = await saveAdminProduct(product, Boolean(isNew));
@@ -61,7 +62,7 @@ export async function importFerragemProducts(rows: CsvRow[]): Promise<ImportResu
   if (!(await hasSession())) return "expirou";
   if (!Array.isArray(rows) || rows.length > CSV_CHUNK || !rows.every(isRow)) return "erro";
   const result: Exclude<ImportResult, string> = { created: 0, updated: 0, failed: [] };
-  for (const item of buildRows(rows, await listAdminProducts())) {
+  for (const item of buildRows(rows, await listAdminProducts(), await listAdminCategories())) {
     if (!item.product) { result.failed.push({ line: item.line, sku: item.sku, text: item.errors.join("; ") }); continue; }
     const saved = await saveAdminProduct(item.product, item.isNew, item.active);
     if (saved !== "ok") {

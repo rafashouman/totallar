@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Boxes, ChartColumn, ClipboardList, CreditCard, FileSpreadsheet, GalleryHorizontal, LogOut, Package, RefreshCw, Truck, Users, type LucideIcon } from "lucide-react";
+import { Boxes, ChartColumn, ClipboardList, CreditCard, FileSpreadsheet, FolderTree, GalleryHorizontal, LogOut, Package, RefreshCw, Truck, Users, type LucideIcon } from "lucide-react";
 import { listFerragemOrders, listFerragemStock, loginFerragem, logoutFerragem, moveFerragemStock, setFerragemStockMin } from "@/app/actions/ferragemPainel";
+import { listFerragemCategories } from "@/app/actions/ferragemCategorias";
 import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
 import { EstoqueView } from "@/components/gestao/EstoqueView";
 import type { StockAdapter } from "@/components/gestao/model";
-import { DEMO_PAYMENT_LINK, STORE, getCategory } from "./catalog-data";
+import { DEMO_PAYMENT_LINK, STORE, categoryNames, type Category } from "./catalog-data";
 import { BannersTab } from "./BannersTab";
+import { CategoriasAdmin } from "./CategoriasAdmin";
 import { ClientesTab } from "./ClientesTab";
 import { EntregasTab } from "./EntregasTab";
 import { PagamentoTab } from "./PagamentoTab";
@@ -27,6 +29,7 @@ const TABS = [
   { id: "vendas", label: "Vendas", icon: ChartColumn },
   { id: "relatorios", label: "Relatórios", icon: FileSpreadsheet },
   { id: "produtos", label: "Produtos", icon: Package },
+  { id: "categorias", label: "Categorias", icon: FolderTree },
   { id: "banners", label: "Banners", icon: GalleryHorizontal },
   { id: "estoque", label: "Estoque", icon: Boxes },
   { id: "entregas", label: "Entregas", icon: Truck },
@@ -44,6 +47,7 @@ export function Painel() {
   const [mail, setMail] = useState(false);
   const [paymentLink, setPaymentLink] = useState(DEMO_PAYMENT_LINK);
   const [products, setProducts] = useState<AdminProduct[] | null>(null);
+  const [categories, setCategories] = useState<Category[] | null>(null);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [filter, setFilter] = useState<FilterId>("abertos");
   const [query, setQuery] = useState("");
@@ -59,6 +63,7 @@ export function Painel() {
     known.current = null;
     setOrders(null);
     setProducts(null);
+    setCategories(null);
     setNotice("");
     setLoadError("");
     setLoginError(message);
@@ -92,6 +97,10 @@ export function Painel() {
 
   const loadProducts = useCallback(async () => {
     try {
+      // Categorias primeiro: na primeira abertura elas gravam a lista inicial.
+      const groups = await listFerragemCategories();
+      if (groups === null) { expired(); return; }
+      setCategories(groups);
       const list = await listFerragemProducts();
       if (list === null) expired(); else setProducts(list);
     } catch {
@@ -210,13 +219,14 @@ export function Painel() {
           notice={notice} setNotice={setNotice} products={products} reload={load} onExpired={expired}
         />
       )}
-      {tab === "vendas" && <VendasTab products={products} onExpired={expired} />}
+      {tab === "vendas" && <VendasTab products={products} categories={categories} onExpired={expired} />}
       {tab === "relatorios" && <RelatorioTab onExpired={expired} onOpen={openOrder} />}
-      {tab === "produtos" && <ProdutosAdmin products={products} reload={loadProducts} onExpired={expired} />}
+      {tab === "produtos" && <ProdutosAdmin products={products} categories={categories} reload={loadProducts} onExpired={expired} onCategories={() => setTab("categorias")} />}
+      {tab === "categorias" && <CategoriasAdmin categories={categories} products={products} reload={loadProducts} onExpired={expired} />}
       {tab === "banners" && <BannersTab products={products} onExpired={expired} />}
       {tab === "estoque" && (
         <EstoqueView
-          products={(products ?? []).map((product) => ({ key: product.sku, name: product.name, group: getCategory(product.category)?.name ?? product.category }))}
+          products={(products ?? []).map((product) => ({ key: product.sku, name: product.name, group: categoryNames(categories ?? []).get(product.category) ?? "Sem departamento" }))}
           adapter={STOCK}
           onExpired={expired}
         />

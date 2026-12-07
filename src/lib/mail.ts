@@ -28,7 +28,7 @@ function transport() {
 
 /** Endereço público do site. Nunca usa o cabeçalho Host, que quem chama pode inventar. */
 export function siteOrigin() {
-  const value = process.env.APP_ORIGIN || (process.env.NODE_ENV === "production" ? `https://${STORE.demoDomain}` : "http://localhost:3000");
+  const value = process.env.APP_ORIGIN || (process.env.NODE_ENV === "production" ? `https://${STORE.domain}` : "http://localhost:3000");
   return new URL(value).origin;
 }
 
@@ -47,6 +47,18 @@ export async function sendPasswordEmail(email: string, name: string, token: stri
     subject: `${title} | ${STORE.name}`,
     text: `Olá, ${name}!\n\nRecebemos um pedido para trocar a senha da sua conta na ${STORE.name}.\n\nAbra este link para criar a nova senha (vale 30 minutos e só uma vez):\n${url}\n\nSe não foi você, ignore este e-mail. Sua senha continua a mesma.`,
     html: page(title, `<p>Olá, ${escape(name)}! Recebemos um pedido para trocar a senha da sua conta.</p><p style="margin:24px 0"><a href="${url}" style="background:#f26a0f;color:#1c0c00;font-weight:700;padding:14px 22px;border-radius:6px;text-decoration:none;display:inline-block">Criar nova senha</a></p><p>O link vale 30 minutos e só uma vez. Se não foi você, ignore: sua senha continua a mesma.</p>`),
+  });
+}
+
+export async function sendVerifyEmail(email: string, name: string, token: string) {
+  const url = `${siteOrigin()}/confirmar-email#token=${token}`;
+  const title = "Confirme seu e-mail";
+  await transport().sendMail({
+    from: process.env.SMTP_FROM,
+    to: email,
+    subject: `${title} | ${STORE.name}`,
+    text: `Olá, ${name}!\n\nFalta só confirmar o e-mail da sua conta na ${STORE.name} para enviar pedidos.\n\nAbra este link (vale 48 horas):\n${url}\n\nSe você não criou esta conta, ignore este e-mail.`,
+    html: page(title, `<p>Olá, ${escape(name)}! Falta só confirmar o e-mail da sua conta para enviar pedidos.</p><p style="margin:24px 0"><a href="${url}" style="background:#f26a0f;color:#1c0c00;font-weight:700;padding:14px 22px;border-radius:6px;text-decoration:none;display:inline-block">Confirmar e-mail</a></p><p>O link vale 48 horas. Se você não criou esta conta, ignore este e-mail.</p>`),
   });
 }
 

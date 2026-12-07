@@ -2,8 +2,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
-import { STORE, discountPercent, getCategory, installmentLabel, money } from "@/components/ferragem/catalog-data";
+import { NO_PHOTO, STORE, discountPercent, findCategory, installmentLabel, money } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct, readPhoto } from "@/lib/ferragem-catalog";
+import { getCategories } from "@/lib/ferragem-categories";
 
 const size = { width: 1200, height: 630 };
 
@@ -39,14 +40,14 @@ export async function generateStaticParams() {
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const product = await getCatalogProduct((await params).slug);
   if (!product) return new Response("Produto não encontrado", { status: 404 });
-  const category = getCategory(product.category);
+  const category = findCategory(await getCategories(), product.category);
   const off = discountPercent(product);
-  const photo = await photoDataUrl(product.image);
+  const photo = await photoDataUrl(product.image || NO_PHOTO);
 
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", background: "#f5f3ee", color: "#17202b", fontFamily: "sans-serif" }}>
-        <div style={{ width: 430, height: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", padding: 40, background: category?.tone ?? "#e8e5df", position: "relative" }}>
+        <div style={{ width: 430, height: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", padding: 40, background: "#efede8", position: "relative" }}>
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- imagem dentro do ImageResponse
             <img src={photo} width={430} height={630} style={{ position: "absolute", top: 0, left: 0 }} />

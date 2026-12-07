@@ -14,4 +14,4 @@ export function accountHint(): string {
 }
 
 export type AccountAddress = { cep: string; street: string; number: string; district: string; city: string; reference: string };
-export type Account = { name: string; email: string; phone: string; address: AccountAddress };
+export type Account = { name: string; email: string; phone: string; address: AccountAddress; /** E-mail ainda não confirmado. */ emailPending?: boolean };

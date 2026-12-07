@@ -15,6 +15,7 @@ const derive = promisify(scrypt);
 const COOKIE = "totallar_cliente";
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const RESET_MS = 30 * 60 * 1000;
+const VERIFY_MS = 48 * 60 * 60 * 1000;
 
 export type CustomerDoc = {
   _id: ObjectId;
@@ -26,6 +27,9 @@ export type CustomerDoc = {
   passwordHash: string;
   authVersion: number;
   passwordReset?: { tokenHash: string; expiresAt: Date };
+  /** E-mail ainda não confirmado. Sem este campo, o e-mail está confirmado (ou a conta é de antes da confirmação). */
+  emailVerify?: { tokenHash: string; expiresAt: Date; sentAt: Date };
+  emailVerifiedAt?: Date;
   consentAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -125,6 +129,26 @@ export async function consumeResetToken(token: string, password: string) {
   );
   if (customer) await (await sessions()).deleteMany({ customerId: customer._id });
   return customer;
+}
+
+/** Novo link de confirmação do e-mail. O anterior deixa de valer. */
+export async function createVerifyToken(customer: Pick<CustomerDoc, "_id">) {
+  const token = randomBytes(32).toString("hex");
+  const now = Date.now();
+  await (await customers()).updateOne(
+    { _id: customer._id, emailVerify: { $exists: true } },
+    { $set: { emailVerify: { tokenHash: digest(token), expiresAt: new Date(now + VERIFY_MS), sentAt: new Date(now) } } },
+  );
+  return token;
+}
+
+/** Marca o e-mail como confirmado. O link vale uma vez. */
+export async function consumeVerifyToken(token: string) {
+  return (await customers()).findOneAndUpdate(
+    { "emailVerify.tokenHash": digest(token), "emailVerify.expiresAt": { $gt: new Date() } },
+    { $set: { emailVerifiedAt: new Date(), updatedAt: new Date() }, $unset: { emailVerify: "" } },
+    { returnDocument: "after" },
+  );
 }
 
 /** Exclui a conta. Os pedidos ficam com a loja, sem vínculo com a conta. */

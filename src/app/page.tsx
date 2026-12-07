@@ -1,10 +1,11 @@
 import { CatalogPage } from "@/components/ferragem/CatalogPage";
+import { STORE } from "@/components/ferragem/catalog-data";
 import { nexuSyncMetadata } from "@/lib/site-metadata";
 
 export const metadata = nexuSyncMetadata({
-  title: "Catálogo online para ferragem | Demo Total Lar",
+  title: `${STORE.name} | ${STORE.tagline}`,
   description:
-    "Demonstração de catálogo online para ferragem e material de construção: preço de, à vista e parcelado, página de cada produto para enviar pelo WhatsApp e domínio próprio.",
+    "Ferramentas, material elétrico e hidráulico, tintas e construção com preço à vista e parcelado. Monte o pedido e envie pelo WhatsApp.",
   path: "/",
   noindex: false,
 });

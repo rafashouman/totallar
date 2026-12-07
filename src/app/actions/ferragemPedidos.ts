@@ -96,6 +96,12 @@ export async function sendFerragemOrder(input: {
   const pay = readPlan(input.pay, cardTotal);
   const fallback = storeWhatsApp(orderMessage(lines, note, delivery, undefined, eta, pay));
 
+  // Quem entrou na conta precisa ter confirmado o e-mail. Sem conta, o pedido segue como antes.
+  const customer = await currentCustomer().catch(() => null);
+  if (customer?.emailVerify) {
+    return { ok: false, error: `Confirme seu e-mail para enviar o pedido: abra o link que enviamos para ${customer.email}. Em Minha conta dá para pedir outro link.` };
+  }
+
   const requestHeaders = await headers();
   const ip = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || requestHeaders.get("x-real-ip") || "unknown";
   if (rateLimited(ip)) {
@@ -103,7 +109,6 @@ export async function sendFerragemOrder(input: {
   }
 
   try {
-    const customer = await currentCustomer().catch(() => null);
     const now = Date.now();
     // O mesmo `requestId` (toque repetido, rede que caiu na volta) não cria um segundo pedido.
     const saved = await (await orders()).findOneAndUpdate(

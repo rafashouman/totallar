@@ -4,19 +4,24 @@ import { ArrowDown, ArrowUpRight, MessageCircle } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import { getHeroSlides } from "@/lib/banner-settings";
 import { getCatalog } from "@/lib/ferragem-catalog";
-import { CATEGORIES, STORE, productPath, storeWhatsApp, type Category } from "./catalog-data";
+import { getCategories } from "@/lib/ferragem-categories";
+import { STORE, departments, siteUrl, productPath, storeWhatsApp, subcategoriesOf, type Category } from "./catalog-data";
 import { CatalogBrowser } from "./CatalogBrowser";
 import { HeroCarousel } from "./HeroCarousel";
 import { ICONS } from "./ProductArt";
 import s from "./ferragem.module.css";
 
-const SITE = "https://nexusync.online";
+const SITE = siteUrl;
 
-const TICKER = ["À vista no Pix", `Até ${STORE.maxInstallments}x no cartão`, "Pedido pronto no WhatsApp", ...CATEGORIES.map((category) => category.name)];
+const TICKER_BASE = ["À vista no Pix", `Até ${STORE.maxInstallments}x no cartão`, "Pedido pronto no WhatsApp"];
 
 /** Página do catálogo: todas as categorias (sem `category`) ou uma delas. */
 export async function CatalogPage({ category }: { category?: Category }) {
   const PRODUCTS = await getCatalog();
+  const allCategories = await getCategories();
+  const CATEGORIES = departments(allCategories);
+  const TICKER = [...TICKER_BASE, ...CATEGORIES.map((item) => item.name)];
+  const subcategories = category ? subcategoriesOf(allCategories, category.slug) : [];
   const products = category ? PRODUCTS.filter((product) => product.category === category.slug) : PRODUCTS;
   const path = category ? `${STORE.basePath}/categoria/${category.slug}` : (STORE.basePath || "/");
   const slides = category ? [] : await getHeroSlides();
@@ -153,7 +158,7 @@ export async function CatalogPage({ category }: { category?: Category }) {
             <p className={s.sectionIndex} aria-hidden="true">{category ? "↓" : "02"}</p>
             <h2 id="titulo-produtos" className={s.sectionTitle}>{category ? "Produtos" : "Todos os produtos"}</h2>
           </div>
-          <CatalogBrowser products={products} scopeLabel={category ? category.name.toLowerCase() : "todo o catálogo"} />
+          <CatalogBrowser products={products} scopeLabel={category ? category.name.toLowerCase() : "todo o catálogo"} searchable={!category} subcategories={subcategories} />
         </section>
       </div>
     </>
