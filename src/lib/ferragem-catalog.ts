@@ -3,13 +3,13 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { Binary } from "mongodb";
 import { unstable_cache } from "next/cache";
-import { PRODUCTS, productPhotos, toCard, type Product } from "@/components/ferragem/catalog-data";
+import { productPhotos, toCard, type Product } from "@/components/ferragem/catalog-data";
 import { replaceMainPhoto, type AdminProduct, type StoredProduct } from "@/components/ferragem/product-form";
 import { getDb } from "@/lib/mongodb";
 
 /**
  * Catálogo da Total Lar no MongoDB (`ferragem_produtos`, um documento por produto, `_id` = slug).
- * A lista de `catalog-data.ts` é a carga inicial e o plano B: sem banco (build local, queda), a loja mostra ela.
+ * Banco vazio ou fora do ar: a loja mostra o catálogo vazio (não volta a lista de demonstração).
  * O site lê com cache; salvar no painel chama `updateTag(CATALOG_TAG)` e a loja atualiza na hora.
  */
 export const CATALOG_TAG = "ferragem-produtos";
@@ -34,29 +34,25 @@ const readCatalog = unstable_cache(
   async (): Promise<Product[]> => {
     const products = await collection();
     const docs = await products.find({ active: true }).sort({ position: 1 }).toArray();
-    if (docs.length) return docs.map((doc) => toCard(toProduct(doc)));
-    // Banco vazio e nunca cadastrado: mostra a lista do código. Se todos foram desativados, a loja fica vazia de propósito.
-    return (await products.estimatedDocumentCount()) ? [] : PRODUCTS;
+    return docs.map((doc) => toCard(toProduct(doc)));
   },
   ["ferragem-catalogo"],
   { tags: [CATALOG_TAG], revalidate: 60 },
 );
 
-/** Produtos ativos, na ordem do painel, sem ficha técnica. Nunca falha: sem banco, devolve a lista do código. */
+/** Produtos ativos, na ordem do painel, sem ficha técnica. Nunca falha: sem banco, devolve lista vazia. */
 export async function getCatalog(): Promise<Product[]> {
   try {
     return await readCatalog();
   } catch {
-    return PRODUCTS;
+    return [];
   }
 }
 
 const readProduct = unstable_cache(
   async (slug: string): Promise<Product | null> => {
-    const products = await collection();
-    const doc = await products.findOne({ _id: slug, active: true });
-    if (doc) return toProduct(doc);
-    return (await products.estimatedDocumentCount()) ? null : PRODUCTS.find((product) => product.slug === slug) ?? null;
+    const doc = await (await collection()).findOne({ _id: slug, active: true });
+    return doc ? toProduct(doc) : null;
   },
   ["ferragem-produto"],
   { tags: [CATALOG_TAG], revalidate: 60 },
@@ -68,24 +64,12 @@ export async function getCatalogProduct(slug: string): Promise<Product | undefin
   try {
     return (await readProduct(slug)) ?? undefined;
   } catch {
-    return PRODUCTS.find((product) => product.slug === slug);
+    return undefined;
   }
-}
-
-/** Primeira abertura do painel: grava a lista do código como ponto de partida. */
-export async function seedIfEmpty() {
-  const products = await collection();
-  if (await products.estimatedDocumentCount()) return;
-  const now = new Date();
-  await products.insertMany(
-    PRODUCTS.map(({ slug, ...rest }, position) => ({ _id: slug, ...rest, active: true, position, updatedAt: now })),
-    { ordered: false },
-  ).catch(() => undefined); // outra aba pode ter semeado ao mesmo tempo
 }
 
 /** Todos os produtos, ativos e inativos, para o painel. Sem cache. */
 export async function listAdminProducts(): Promise<AdminProduct[]> {
-  await seedIfEmpty();
   const docs = await (await collection()).find({}).sort({ position: 1 }).toArray();
   return docs.map((doc) => ({
     ...toProduct(doc), active: doc.active, position: doc.position, updatedAt: doc.updatedAt.getTime(),
@@ -96,9 +80,10 @@ export async function listAdminProducts(): Promise<AdminProduct[]> {
 export async function adminSkus(): Promise<Set<string>> {
   try {
     const docs = await (await collection()).find({}, { projection: { sku: 1 } }).toArray();
-    if (docs.length) return new Set(docs.map((doc) => doc.sku));
-  } catch { /* sem banco: usa o código */ }
-  return new Set(PRODUCTS.map((product) => product.sku));
+    return new Set(docs.map((doc) => doc.sku));
+  } catch {
+    return new Set();
+  }
 }
 
 /** Custo e categoria por código, para gravar na venda. */
@@ -106,7 +91,7 @@ export async function saleDetails(skus: readonly string[]) {
   const docs = await (await collection()).find({ sku: { $in: [...skus] } }, { projection: { sku: 1, category: 1, costPrice: 1 } }).toArray();
   const known = new Map(docs.map((doc) => [doc.sku, { category: doc.category, cost: doc.costPrice ?? null }]));
   return (sku: string): { category: string; cost: number | null } =>
-    known.get(sku) ?? { category: PRODUCTS.find((product) => product.sku === sku)?.category ?? "", cost: null };
+    known.get(sku) ?? { category: "", cost: null };
 }
 
 export type SaveResult = "ok" | "slug-em-uso" | "sku-em-uso" | "sumiu";

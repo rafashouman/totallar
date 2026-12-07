@@ -10,7 +10,7 @@ export const ICON_KEYS = [
   "bolt", "lock", "key", "sprout", "scissors", "toolbox", "fan", "lamp", "container", "layers",
 ] as const satisfies readonly IconKey[];
 
-export const LIMITS = { name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 8, maxPrice: 99_999_99 } as const;
+export const LIMITS = { name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, maxPrice: 99_999_99 } as const;
 
 /** Produto como o painel vê: com situação (ativo aparece na loja) e ordem na lista. */
 export type AdminProduct = Product & {
