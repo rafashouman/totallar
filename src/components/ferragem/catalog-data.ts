@@ -93,27 +93,40 @@ export type Category = {
   position: number;
 };
 
-/** Máximo de departamentos no menu principal do topo. */
-export const MENU_LIMIT = 8;
+/** Máximo de departamentos no acesso rápido da página inicial ("Departamentos"). */
+export const QUICK_LIMIT = 8;
 
 export const inMenu = (category: Pick<Category, "menu">) => category.menu !== false;
 
 export type MenuItem = Category & { subs: Category[] };
 
+type Placed = Pick<Product, "category" | "subcategory">;
+
+/** Slugs de departamentos e subcategorias com pelo menos um produto ativo. */
+function withProducts(products: readonly Placed[]) {
+  const slugs = new Set<string>();
+  for (const product of products) {
+    slugs.add(product.category);
+    if (product.subcategory) slugs.add(product.subcategory);
+  }
+  return slugs;
+}
+
 /**
- * Menu principal: departamentos marcados para o menu e com produto ativo, até MENU_LIMIT,
+ * Menu principal: departamentos marcados para o menu e com produto ativo (sem limite),
  * cada um com as subcategorias marcadas que também têm produto.
  */
-export function menuTree(list: readonly Category[], products: readonly Pick<Product, "category" | "subcategory">[]): MenuItem[] {
-  const withProducts = new Set<string>();
-  for (const product of products) {
-    withProducts.add(product.category);
-    if (product.subcategory) withProducts.add(product.subcategory);
-  }
+export function menuTree(list: readonly Category[], products: readonly Placed[]): MenuItem[] {
+  const filled = withProducts(products);
   return departments(list)
-    .filter((top) => inMenu(top) && withProducts.has(top.slug))
-    .slice(0, MENU_LIMIT)
-    .map((top) => ({ ...top, subs: subcategoriesOf(list, top.slug).filter((sub) => inMenu(sub) && withProducts.has(sub.slug)) }));
+    .filter((top) => inMenu(top) && filled.has(top.slug))
+    .map((top) => ({ ...top, subs: subcategoriesOf(list, top.slug).filter((sub) => inMenu(sub) && filled.has(sub.slug)) }));
+}
+
+/** Acesso rápido da página inicial: os primeiros QUICK_LIMIT departamentos com produto ativo, na ordem do painel. */
+export function quickDepartments(list: readonly Category[], products: readonly Placed[]): Category[] {
+  const filled = withProducts(products);
+  return departments(list).filter((top) => filled.has(top.slug)).slice(0, QUICK_LIMIT);
 }
 
 /** Departamentos que o painel grava na primeira vez, para a loja não começar vazia. Dá para editar e apagar depois. */

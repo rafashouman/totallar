@@ -2,7 +2,7 @@
  * Cadastro de categorias pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * Departamento = categoria sem pai (tem ícone e aparece no menu). Subcategoria = filha de um departamento.
  */
-import { MENU_LIMIT, inMenu, type Category, type IconKey } from "./catalog-data";
+import { inMenu, type Category, type IconKey } from "./catalog-data";
 import { slugify } from "./product-form";
 
 /** Ícones disponíveis para os departamentos, com o nome que aparece no painel. */
@@ -58,9 +58,6 @@ export function fromCategoryInput(raw: Partial<CategoryInput>, list: readonly Ca
   }
   if (!parent && !ICON_KEYS.includes(icon)) errors.icon = "Escolha um ícone.";
   const menu = raw.menu !== false;
-  if (!parent && menu && list.filter((category) => !category.parent && category.slug !== slug && inMenu(category)).length >= MENU_LIMIT) {
-    errors.menu = `O menu já tem ${MENU_LIMIT} departamentos. Tire um do menu antes de incluir este.`;
-  }
 
   if (Object.keys(errors).length) return { category: null, errors };
   // Subcategoria herda o ícone do departamento: guarda o dele para a lista nunca ficar sem ícone.

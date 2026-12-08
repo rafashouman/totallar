@@ -466,6 +466,34 @@
 .tabs button[aria-current="page"] { background: var(--accent); color: var(--accent-ink); }
 .tabs button:focus-visible { outline: 3px solid var(--hazard); outline-offset: -3px; }
 
+/* Segunda linha de abas (Financeiro): vendas, relatórios e pagamento. */
+.subTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.subTabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.subTabs button:hover { border-color: var(--accent); }
+.subTabs button[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.subTabs button:focus-visible { outline: 3px solid var(--hazard); outline-offset: 2px; }
+
 .tabs button > span {
   min-width: 22px;
   padding: 0 6px;

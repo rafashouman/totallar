@@ -4,7 +4,7 @@ import { Fragment, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { deleteFerragemCategory, moveFerragemCategory, saveFerragemCategory } from "@/app/actions/ferragemCategorias";
 import g from "@/components/gestao/gestao.module.css";
-import { MENU_LIMIT, STORE, departments, inMenu, subcategoriesOf, type Category } from "./catalog-data";
+import { QUICK_LIMIT, STORE, departments, inMenu, subcategoriesOf, type Category } from "./catalog-data";
 import { CATEGORY_LIMITS, ICON_KEYS, ICON_LABELS, fromCategoryInput, toCategoryInput, type CategoryErrors, type CategoryInput } from "./category-form";
 import type { AdminProduct } from "./product-form";
 import { ICONS } from "./ProductArt";
@@ -27,7 +27,6 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
   // Só produtos ativos contam para o menu: é o que a loja mostra.
   const count = (slug: string) => (products ?? []).filter((product) => product.category === slug || product.subcategory === slug).length;
   const activeCount = (slug: string) => (products ?? []).filter((product) => product.active && (product.category === slug || product.subcategory === slug)).length;
-  const menuCount = tops.filter(inMenu).length;
 
   function open(mode: Editing["mode"], input: CategoryInput) {
     setEditing({ mode, input, errors: {} });
@@ -136,7 +135,7 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
       <div className={g.moduleHead}>
         <div>
           <h2 id="gestao-categorias" className={g.title}>Categorias</h2>
-          <p className={g.sub}>Departamentos aparecem no menu do topo (até {MENU_LIMIT}, agora {menuCount}) e na página inicial, com ícone. Subcategorias abrem numa lista ao passar sobre o departamento no menu e viram filtros dentro dele. Categoria sem produto ativo não aparece no menu.</p>
+          <p className={g.sub}>Marque o que aparece no menu do topo. Subcategorias abrem numa lista ao passar sobre o departamento no menu e viram filtros dentro dele. Na página inicial, o acesso rápido mostra os {QUICK_LIMIT} primeiros departamentos desta lista que têm produto. Categoria sem produto ativo não aparece no menu nem no acesso rápido.</p>
         </div>
         <div className={g.formActions}>
           <button type="button" className={g.primary} onClick={() => open("novo", toCategoryInput())}>+ Novo departamento</button>
@@ -176,7 +175,7 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
             <p className={g.wide}>
               <small>{isSub
                 ? "Aparece na lista do departamento no menu do topo, se tiver produto ativo."
-                : `Até ${MENU_LIMIT} departamentos no menu. Só aparece se tiver produto ativo.`}</small>
+                : "Só aparece se tiver produto ativo."}</small>
               {err("menu")}
             </p>
             {editing.mode === "editar" && <p className={g.wide}><small>Link da página: {STORE.basePath}/categoria/{editing.input.slug}. O link não muda ao renomear.</small></p>}

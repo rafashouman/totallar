@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Boxes, ChartColumn, ClipboardList, CreditCard, FileSpreadsheet, FolderTree, GalleryHorizontal, LogOut, Package, RefreshCw, Truck, Users, type LucideIcon } from "lucide-react";
+import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, FileSpreadsheet, FolderTree, GalleryHorizontal, LogOut, Package, RefreshCw, Truck, Users, type LucideIcon } from "lucide-react";
 import { listFerragemOrders, listFerragemStock, loginFerragem, logoutFerragem, moveFerragemStock, setFerragemStockMin } from "@/app/actions/ferragemPainel";
 import { listFerragemCategories } from "@/app/actions/ferragemCategorias";
 import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
@@ -38,11 +38,20 @@ const TABS = [
 ] as const satisfies readonly { id: string; label: string; icon: LucideIcon }[];
 type TabId = (typeof TABS)[number]["id"];
 
+/** Vendas, relatórios e pagamento ficam juntos numa aba só, com uma segunda linha de abas. */
+const FINANCE: readonly TabId[] = ["vendas", "relatorios", "pagamento"];
+const NAV: readonly { id: TabId | "financeiro"; label: string; icon: LucideIcon }[] = [
+  ...TABS.filter((item) => item.id === "pedidos"),
+  { id: "financeiro", label: "Financeiro", icon: Wallet },
+  ...TABS.filter((item) => item.id !== "pedidos" && !FINANCE.includes(item.id)),
+];
+
 const STOCK: StockAdapter = { load: listFerragemStock, move: moveFerragemStock, setMin: setFerragemStockMin };
 
 export function Painel() {
   const [view, setView] = useState<"abrindo" | "login" | "painel">("abrindo");
   const [tab, setTab] = useState<TabId>("pedidos");
+  const [lastFinance, setLastFinance] = useState<TabId>("vendas");
   const [orders, setOrders] = useState<PanelOrder[] | null>(null);
   const [mail, setMail] = useState(false);
   const [paymentLink, setPaymentLink] = useState(DEMO_PAYMENT_LINK);
@@ -203,13 +212,25 @@ export function Painel() {
       </div>
 
       <nav className={p.tabs} aria-label="Áreas do painel">
-        {TABS.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
-            <Icon size={18} aria-hidden="true" />{label}
-            {id === "pedidos" && waiting > 0 && <span>{waiting}<span className={s.srOnly}> novos</span></span>}
-          </button>
-        ))}
+        {NAV.map(({ id, label, icon: Icon }) => {
+          const current = id === "financeiro" ? FINANCE.includes(tab) : tab === id;
+          return (
+            <button key={id} type="button" aria-current={current ? "page" : undefined} onClick={() => setTab(id === "financeiro" ? lastFinance : id)}>
+              <Icon size={18} aria-hidden="true" />{label}
+              {id === "pedidos" && waiting > 0 && <span>{waiting}<span className={s.srOnly}> novos</span></span>}
+            </button>
+          );
+        })}
       </nav>
+      {FINANCE.includes(tab) && (
+        <nav className={p.subTabs} aria-label="Financeiro">
+          {TABS.filter((item) => FINANCE.includes(item.id)).map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setLastFinance(id); }}>
+              <Icon size={16} aria-hidden="true" />{label}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {loadError && <p className={s.fieldError} role="alert">{loadError}</p>}
 

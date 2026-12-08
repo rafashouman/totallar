@@ -5,7 +5,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { getHeroSlides } from "@/lib/banner-settings";
 import { getCatalog } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
-import { STORE, departments, siteUrl, productPath, storeWhatsApp, subcategoriesOf, type Category } from "./catalog-data";
+import { STORE, departments, quickDepartments, siteUrl, productPath, storeWhatsApp, subcategoriesOf, type Category } from "./catalog-data";
 import { CatalogBrowser } from "./CatalogBrowser";
 import { HeroCarousel } from "./HeroCarousel";
 import { ICONS } from "./ProductArt";
@@ -20,6 +20,7 @@ export async function CatalogPage({ category }: { category?: Category }) {
   const PRODUCTS = await getCatalog();
   const allCategories = await getCategories();
   const CATEGORIES = departments(allCategories);
+  const QUICK = category ? [] : quickDepartments(allCategories, PRODUCTS);
   const TICKER = [...TICKER_BASE, ...CATEGORIES.map((item) => item.name)];
   const subcategories = category ? subcategoriesOf(allCategories, category.slug) : [];
   const products = category ? PRODUCTS.filter((product) => product.category === category.slug) : PRODUCTS;
@@ -129,14 +130,14 @@ export async function CatalogPage({ category }: { category?: Category }) {
       )}
 
       <div className={s.wrap}>
-        {!category && (
+        {QUICK.length > 0 && (
           <section className={s.hero} aria-labelledby="titulo-departamentos">
             <div className={s.sectionHead}>
               <p className={s.sectionIndex} aria-hidden="true">01</p>
               <h2 id="titulo-departamentos" className={s.sectionTitle}>Departamentos</h2>
             </div>
             <ul className={s.catTiles}>
-              {CATEGORIES.map((item, index) => {
+              {QUICK.map((item, index) => {
                 const Icon = ICONS[item.icon];
                 const total = PRODUCTS.filter((product) => product.category === item.slug).length;
                 return (
