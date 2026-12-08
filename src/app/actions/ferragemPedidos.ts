@@ -6,7 +6,7 @@ import { currentCustomer } from "@/lib/customer-auth";
 import { quoteDelivery } from "@/lib/delivery-settings";
 import { newCode, openRetention, orders } from "@/lib/orders";
 import {
-  ADDRESS_MAX, MAX_QTY, NOTE_MAX, deliveryErrors, freightFor, mapsLink, orderMessage, readPlan, storeWhatsApp, type Delivery, type Product,
+  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, mapsLink, orderMessage, readPlan, storeWhatsApp, type Delivery, type Product,
 } from "@/components/ferragem/catalog-data";
 import { forCart } from "@/components/ferragem/suggestions";
 
@@ -93,7 +93,7 @@ export async function sendFerragemOrder(input: {
   const freight = freightFor(lines, delivery.mode);
   const cashTotal = lines.reduce((sum, line) => sum + line.product.cashPrice * line.qty, 0) + freight;
   const cardTotal = lines.reduce((sum, line) => sum + line.product.cardPrice * line.qty, 0) + freight;
-  const pay = readPlan(input.pay, cardTotal);
+  const pay = readPlan(input.pay, cardTotal, cartInstallmentLimit(lines));
   const fallback = storeWhatsApp(orderMessage(lines, note, delivery, undefined, eta, pay));
 
   // Quem entrou na conta precisa ter confirmado o e-mail. Sem conta, o pedido segue como antes.

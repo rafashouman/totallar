@@ -51,11 +51,11 @@ export function PriceBlock({ product, compact = false }: { product: Product; com
 }
 
 /**
- * Tabela de parcelas da página do produto, de 1x até o máximo da loja (STORE.maxInstallments),
- * sem parcela abaixo de STORE.minInstallment. Abre e fecha sem JavaScript.
+ * Tabela de parcelas da página do produto, de 1x até o máximo (STORE.maxInstallments ou o limite
+ * do produto), sem parcela abaixo de STORE.minInstallment. Abre e fecha sem JavaScript.
  */
 export function InstallmentsTable({ product }: { product: Product }) {
-  const { count } = installmentsFor(product.cardPrice);
+  const { count } = installmentsFor(product.cardPrice, product.installments);
   // Sem parcelamento (só 1x), o preço no cartão já aparece no bloco de preços.
   if (count < 2) return null;
   const options = Array.from({ length: count }, (_, index) => index + 1);

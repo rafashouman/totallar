@@ -5,14 +5,16 @@ import { installmentsFor, machinePlace, money, splitText, type Delivery, type Pa
 import s from "./ferragem.module.css";
 
 /** Como o cliente quer pagar. Nada é cobrado aqui: a loja manda o link ou leva a maquininha. */
-export function PaymentChoice({ plan, cashTotal, cardTotal, mode, onChange }: {
+export function PaymentChoice({ plan, cashTotal, cardTotal, limit, mode, onChange }: {
   plan: PayPlan;
   cashTotal: number;
   cardTotal: number;
+  /** Menor limite de parcelas entre os produtos do carrinho. */
+  limit?: number;
   mode: Delivery["mode"];
   onChange: (plan: PayPlan) => void;
 }) {
-  const max = installmentsFor(cardTotal).count;
+  const max = installmentsFor(cardTotal, limit).count;
   const installments = Math.min(plan.installments, max);
   const upTo = max > 1 ? `até ${max}x` : "só em 1x neste valor";
   const options = [

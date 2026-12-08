@@ -15,7 +15,7 @@ import { getDb } from "@/lib/mongodb";
 export const CATALOG_TAG = "ferragem-produtos";
 const COLLECTION = "ferragem_produtos";
 const PHOTOS = "ferragem_fotos";
-const OPTIONAL = ["subcategory", "listPrice", "badge", "image", "images", "heavy", "description", "barcode", "weight", "costPrice"] as const;
+const OPTIONAL = ["subcategory", "listPrice", "installments", "badge", "image", "images", "heavy", "description", "barcode", "weight", "costPrice"] as const;
 
 type ProductDoc = Omit<StoredProduct, "slug"> & { _id: string; active: boolean; position: number; updatedAt: Date };
 

@@ -19,6 +19,7 @@ const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "unit", header: "unidade", aliases: ["un", "und", "medida"] },
   { key: "cashPrice", header: "preco_a_vista", aliases: ["preco", "preco_venda", "valor", "preco_pix", "a_vista"] },
   { key: "cardPrice", header: "preco_cartao", aliases: ["cartao", "preco_prazo", "a_prazo"] },
+  { key: "installments", header: "parcelas", aliases: ["max_parcelas", "parcelas_maximas"] },
   { key: "listPrice", header: "preco_de", aliases: ["de", "preco_cheio", "preco_antigo"] },
   { key: "costPrice", header: "preco_custo", aliases: ["custo"] },
   { key: "stock", header: "estoque", aliases: ["quantidade", "qtd", "saldo"] },
@@ -141,7 +142,7 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
   if (isNew) { input.unit = "unidade"; input.category = ""; input.subcategory = ""; }
   const find = categoryLookup(categories);
 
-  for (const key of ["name", "brand", "unit", "cashPrice", "cardPrice", "listPrice", "costPrice", "barcode", "weight", "badge", "summary", "description", "specs"] as const) {
+  for (const key of ["name", "brand", "unit", "cashPrice", "cardPrice", "installments", "listPrice", "costPrice", "barcode", "weight", "badge", "summary", "description", "specs"] as const) {
     const value = v[key];
     if (value === undefined || value === "") continue;
     input[key] = value === "-" ? "" : key === "specs" ? value.replace(/\s*\|\s*/g, "\n") : value;
@@ -249,6 +250,7 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
       case "minStock": return stock.get(product.sku)?.min ?? "";
       case "weight": return weightInput(product.weight);
       case "heavy": return product.heavy ? "sim" : "nao";
+      case "installments": return product.installments ?? "";
       case "active": return product.active ? "sim" : "nao";
       case "specs": return product.specs.map(([label, value]) => `${label}: ${value}`).join(" | ");
       default: return product[key] ?? "";

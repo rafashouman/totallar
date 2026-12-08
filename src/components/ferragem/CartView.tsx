@@ -8,7 +8,7 @@ import { loadCart, sendFerragemOrder } from "@/app/actions/ferragemPedidos";
 import { AddressFields } from "./AddressFields";
 import { accountHint } from "./account-hint";
 import {
-  STORE, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, storeWhatsApp, type Product,
+  STORE, cartInstallmentLimit, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, storeWhatsApp, type Product,
 } from "./catalog-data";
 import { ADDRESS_MAX, NOTE_MAX, clearCart, currentDelivery, dropItems, setDelivery, setNote, setPay, setQuantity, useCart, useHydrated } from "./cart-store";
 import type { DeliveryQuote } from "./delivery";
@@ -140,7 +140,8 @@ export function CartView() {
   const cashTotal = cashItems + freight;
   const cardTotal = lines.reduce((sum, line) => sum + line.product.cardPrice * line.qty, 0) + freight;
   const units = lines.reduce((sum, line) => sum + line.qty, 0);
-  const plan = readPlan(pay, cardTotal);
+  const installmentLimit = cartInstallmentLimit(lines);
+  const plan = readPlan(pay, cardTotal, installmentLimit);
   const errors = deliveryErrors(delivery);
   const address = { cep: delivery.cep, street: delivery.street, number: delivery.number, district: delivery.district, city: delivery.city, reference: delivery.reference };
   const outside = delivery.mode === "entrega" && !errors.cep && (quote?.status === "fora" || quote?.status === "inexistente") && quote.cep === delivery.cep;
@@ -362,7 +363,7 @@ export function CartView() {
             <div>
               <dt>No cartão</dt>
               <dd>
-                {installmentText(cardTotal)}
+                {installmentText(cardTotal, installmentLimit)}
                 <small>total {money(cardTotal)}</small>
               </dd>
             </div>
@@ -374,7 +375,7 @@ export function CartView() {
             </p>
           )}
 
-          <PaymentChoice plan={plan} cashTotal={cashTotal} cardTotal={cardTotal} mode={delivery.mode} onChange={setPay} />
+          <PaymentChoice plan={plan} cashTotal={cashTotal} cardTotal={cardTotal} limit={installmentLimit} mode={delivery.mode} onChange={setPay} />
 
           <label htmlFor="observacao-pedido">Observação (opcional)</label>
           <textarea

@@ -7,7 +7,7 @@
  * - os produtos são cadastrados no painel (MongoDB). Cada produto tem três preços:
  *   `listPrice` (preço "de", opcional), `cashPrice` (à vista) e `cardPrice` (total no cartão).
  *   O número de parcelas é calculado por `installmentsFor()`, a partir de STORE.maxInstallments
- *   e STORE.minInstallment;
+ *   e STORE.minInstallment, e o produto pode ter um limite menor (`installments`);
  * - `image` aceita o caminho de uma foto (ex.: "/images/ferragem/martelo.webp").
  *   Sem foto, aparece a imagem padrão (NO_PHOTO).
  */
@@ -170,6 +170,11 @@ export type Product = {
   cashPrice: number;
   /** Preço total no cartão, em centavos. */
   cardPrice: number;
+  /**
+   * Máximo de parcelas escolhido no painel para este produto. Sem o campo, vale o máximo possível
+   * (STORE.maxInstallments sem parcela abaixo de STORE.minInstallment). Nunca aumenta esse máximo.
+   */
+  installments?: number;
   summary: string;
   specs: [string, string][];
   badge?: string;
@@ -188,8 +193,8 @@ export type Product = {
 };
 
 /** O que a lista de produtos precisa: sem ficha técnica e textos longos, para o catálogo grande abrir rápido. */
-export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, summary, badge, image, heavy }: Product): Product => ({
-  slug, name, brand, category, ...(subcategory ? { subcategory } : {}), sku, unit, listPrice, cashPrice, cardPrice, summary, badge, image, heavy, specs: [],
+export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, installments, summary, badge, image, heavy }: Product): Product => ({
+  slug, name, brand, category, ...(subcategory ? { subcategory } : {}), sku, unit, listPrice, cashPrice, cardPrice, ...(installments ? { installments } : {}), summary, badge, image, heavy, specs: [],
 });
 
 
@@ -203,10 +208,19 @@ export function productPath(product: Pick<Product, "slug">) {
   return `${STORE.basePath}/produto/${product.slug}`;
 }
 
-/** Parcelas sem juros: no máximo STORE.maxInstallments, sem parcela abaixo de STORE.minInstallment. */
-export function installmentsFor(cardPrice: number) {
-  const count = Math.max(1, Math.min(STORE.maxInstallments, Math.floor(cardPrice / STORE.minInstallment)));
+/**
+ * Parcelas sem juros: no máximo STORE.maxInstallments, sem parcela abaixo de STORE.minInstallment
+ * e, se houver, sem passar do limite escolhido para o produto (`limit`).
+ */
+export function installmentsFor(cardPrice: number, limit?: number) {
+  const count = Math.max(1, Math.min(STORE.maxInstallments, limit || Infinity, Math.floor(cardPrice / STORE.minInstallment)));
   return { count, value: Math.round(cardPrice / count) };
+}
+
+/** Limite de parcelas de um carrinho: o menor limite entre os produtos que têm um. Sem nenhum, não há limite extra. */
+export function cartInstallmentLimit(lines: readonly { product: Pick<Product, "installments"> }[]) {
+  const limits = lines.map((line) => line.product.installments).filter((value): value is number => Boolean(value));
+  return limits.length ? Math.min(...limits) : undefined;
 }
 
 export function discountPercent(product: Product) {
@@ -221,12 +235,12 @@ export function money(cents: number) {
 }
 
 /** Texto do parcelamento, igual em card, página e mensagem. */
-export function installmentText(cardPrice: number) {
-  const { count, value } = installmentsFor(cardPrice);
+export function installmentText(cardPrice: number, limit?: number) {
+  const { count, value } = installmentsFor(cardPrice, limit);
   return count > 1 ? `${count}x de ${money(value)} sem juros` : `${money(cardPrice)} no cartão`;
 }
 
-export const installmentLabel = (product: Product) => installmentText(product.cardPrice);
+export const installmentLabel = (product: Pick<Product, "cardPrice" | "installments">) => installmentText(product.cardPrice, product.installments);
 
 // ---------- como o cliente quer pagar ----------
 
@@ -240,11 +254,11 @@ export const CASH_PLAN: PayPlan = { choice: "avista", installments: 1 };
 export const DEMO_PAYMENT_LINK = `${STORE.basePath}/pagamento-demonstracao`;
 
 /** Plano válido para este total no cartão: parcelas dentro do limite; à vista não parcela. */
-export function readPlan(raw: unknown, cardTotal?: number): PayPlan {
+export function readPlan(raw: unknown, cardTotal?: number, limit?: number): PayPlan {
   const r = (raw ?? {}) as { choice?: unknown; installments?: unknown };
   const choice = PAY_CHOICES.find((option) => option === r.choice) ?? "avista";
   if (choice === "avista") return CASH_PLAN;
-  const max = cardTotal === undefined ? STORE.maxInstallments : installmentsFor(cardTotal).count;
+  const max = cardTotal === undefined ? Math.min(STORE.maxInstallments, limit || Infinity) : installmentsFor(cardTotal, limit).count;
   const wanted = Number(r.installments);
   return { choice, installments: Number.isInteger(wanted) && wanted >= 1 ? Math.min(wanted, max) : max };
 }
@@ -339,7 +353,8 @@ export function orderMessage(lines: { product: Product; qty: number }[], note: s
     `${qty}x ${product.name} (cód. ${product.sku})`,
     `   ${money(product.cashPrice)} cada = ${money(product.cashPrice * qty)}`,
   ]);
-  const installments = installmentsFor(card).count > 1 ? ` (${installmentText(card)})` : "";
+  const limit = cartInstallmentLimit(lines);
+  const installments = installmentsFor(card, limit).count > 1 ? ` (${installmentText(card, limit)})` : "";
 
   return [
     `*Pedido${code ? ` ${code}` : ""} pelo catálogo ${STORE.name}*`,
@@ -350,7 +365,7 @@ export function orderMessage(lines: { product: Product; qty: number }[], note: s
     ...(delivery.mode === "entrega" ? [freight ? `Frete (produto pesado): ${money(freight)}` : "Frete: grátis"] : []),
     `*Total à vista no Pix: ${money(cash)}*`,
     `No cartão: ${money(card)}${installments}`,
-    `*Quero pagar:* ${planText(readPlan(plan, card), { cashTotal: cash, cardTotal: card }, delivery.mode)}`,
+    `*Quero pagar:* ${planText(readPlan(plan, card, limit), { cashTotal: cash, cardTotal: card }, delivery.mode)}`,
     ...(plan.choice === "link" ? ["Aguardo o link de pagamento."] : []),
     "",
     ...(delivery.mode === "entrega" ? [...deliveryLines(delivery), ...(eta ? [`Prazo estimado no site: ${oneLine(eta)}`] : [])] : delivery.mode === "retirada" ? pickupLines() : []),

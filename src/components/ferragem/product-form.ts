@@ -2,7 +2,7 @@
  * Cadastro de produtos pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * O servidor sempre revalida: o navegador só ajuda a mostrar o erro antes de enviar.
  */
-import { productPhotos, type Category, type Product } from "./catalog-data";
+import { STORE, productPhotos, type Category, type Product } from "./catalog-data";
 
 export const LIMITS = { name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99 } as const;
 
@@ -33,6 +33,8 @@ export type ProductInput = {
   listPrice: string;
   cashPrice: string;
   cardPrice: string;
+  /** Máximo de parcelas ("3") ou vazio para o máximo possível. */
+  installments: string;
   badge: string;
   /** Foto principal. */
   image: string;
@@ -92,6 +94,7 @@ export function toInput(product?: StoredProduct): ProductInput {
     listPrice: moneyInput(product?.listPrice),
     cashPrice: moneyInput(product?.cashPrice),
     cardPrice: moneyInput(product?.cardPrice),
+    installments: product?.installments ? String(product.installments) : "",
     badge: product?.badge ?? "",
     image: product?.image ?? "",
     images: product?.images ?? (product?.image ? [product.image] : []),
@@ -158,6 +161,12 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
   if (list === "erro") errors.listPrice = "Preço \"de\" inválido.";
   if (typeof cash === "number" && typeof card === "number" && card < cash) errors.cardPrice = "O cartão não pode ser menor que o à vista.";
   if (typeof cash === "number" && typeof list === "number" && list <= cash) errors.listPrice = "O preço \"de\" precisa ser maior que o à vista.";
+  // Vazio = máximo possível. O limite só diminui as parcelas; a parcela mínima continua valendo.
+  const installmentsText = line(raw.installments, 3).replace(/x$/i, "");
+  const installments = installmentsText ? Number(installmentsText) : null;
+  if (installments !== null && !(Number.isInteger(installments) && installments >= 1 && installments <= STORE.maxInstallments)) {
+    errors.installments = `Parcelas: de 1 a ${STORE.maxInstallments}, ou vazio para o máximo possível.`;
+  }
 
   const specs: [string, string][] = [];
   for (const row of (typeof raw.specs === "string" ? raw.specs : "").split("\n")) {
@@ -177,6 +186,8 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
       ...(typeof list === "number" ? { listPrice: list } : {}),
       cashPrice: cash as number,
       cardPrice: card as number,
+      // Igual ou acima do teto da loja é o mesmo que "máximo possível": não grava.
+      ...(installments && installments < STORE.maxInstallments ? { installments } : {}),
       summary,
       specs,
       ...(badge ? { badge } : {}),

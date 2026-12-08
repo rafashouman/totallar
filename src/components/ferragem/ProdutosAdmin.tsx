@@ -1,16 +1,16 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { deleteFerragemProduct, saveFerragemProduct, setFerragemProductActive } from "@/app/actions/ferragemProdutos";
 import g from "@/components/gestao/gestao.module.css";
 import s from "./ferragem.module.css";
-import { categoryNames, departments, discountPercent, installmentText, money, productPath, subcategoriesOf, type Category } from "./catalog-data";
+import { STORE, categoryNames, departments, discountPercent, installmentText, installmentsFor, money, productPath, subcategoriesOf, type Category } from "./catalog-data";
 import { download, normalize } from "./panel-utils";
 import { PhotoManager } from "./PhotoManager";
 import { ProductImport } from "./ProductImport";
 import { exportCsv } from "./product-csv";
-import { LIMITS, fromInput, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
+import { LIMITS, fromInput, parseMoney, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
 
 const PAGE = 60;
 
@@ -231,6 +231,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, reload, 
             <label>Preço &quot;de&quot; (opcional)<input inputMode="decimal" value={editing.input.listPrice} onChange={(e) => update("listPrice", e.target.value)} placeholder="59,90" />{err("listPrice")}</label>
             <label>À vista (Pix)<input inputMode="decimal" value={editing.input.cashPrice} onChange={(e) => update("cashPrice", e.target.value)} placeholder="44,90" />{err("cashPrice")}</label>
             <label>Total no cartão<input inputMode="decimal" value={editing.input.cardPrice} onChange={(e) => update("cardPrice", e.target.value)} placeholder="47,90" />{err("cardPrice")}</label>
+            <InstallmentsSelect cardPrice={editing.input.cardPrice} value={editing.input.installments} onChange={(value) => update("installments", value)} error={err("installments")} />
             <label>Selo (opcional)<input value={editing.input.badge} maxLength={LIMITS.badge} onChange={(e) => update("badge", e.target.value)} placeholder="Oferta, Mais procurado" /></label>
             <div className={g.wide}>
               <PhotoManager input={editing.input} uploading={uploading} onUpload={upload} onChange={setPhotos} />
@@ -250,7 +251,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, reload, 
             <label className={g.wide}>Especificações (uma por linha, &quot;Nome: valor&quot;)<textarea rows={4} value={editing.input.specs} onChange={(e) => update("specs", e.target.value)} placeholder={"Peso: 23 g\nCura: 10 min"} />{err("specs")}</label>
             <label className={g.check}><input type="checkbox" checked={editing.input.heavy} onChange={(e) => update("heavy", e.target.checked)} />Produto pesado ou volumoso (cobra o frete da entrega)</label>
           </div>
-          {preview && <p className={g.sub}>Na loja: <b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
+          {preview && <p className={g.sub}>Na loja: <b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice, preview.installments)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
           <div className={g.formActions}>
             <button type="submit" className={g.primary} disabled={busy === "form" || Boolean(uploading)}>{busy === "form" ? "Salvando…" : "Salvar na loja"}</button>
             <button type="button" className={g.ghost} onClick={() => { formId.current += 1; setEditing(null); }}>Cancelar</button>
@@ -281,7 +282,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, reload, 
                 <tr key={product.slug} data-state={product.active ? "ok" : "sem-controle"}>
                   <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category) ?? "Sem departamento"}{product.subcategory ? ` › ${categoryName.get(product.subcategory) ?? ""}` : ""} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}</small></th>
                   <td className={g.num}>{money(product.cashPrice)}{product.listPrice ? <small className={g.strike}>{money(product.listPrice)}</small> : null}</td>
-                  <td>{installmentText(product.cardPrice)}</td>
+                  <td>{installmentText(product.cardPrice, product.installments)}</td>
                   <td><span className={g.badge} data-state={product.active ? "ok" : "sem-controle"}>{product.active ? "Na loja" : "Fora da loja"}</span></td>
                   <td className={g.actions}>
                     <button type="button" onClick={() => { formId.current += 1; setEditing({ mode: "editar", input: toInput(product), errors: {} }); setImporting(false); setNotice(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Editar</button>
@@ -298,5 +299,29 @@ export function ProdutosAdmin({ products, categories: loadedCategories, reload, 
       )}
       {shown.length > limit && <p><button type="button" className={g.ghost} onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({shown.length - limit})</button></p>}
     </section>
+  );
+}
+
+/**
+ * Máximo de parcelas do produto. Vazio = o máximo possível pela regra da loja (até STORE.maxInstallments,
+ * parcela mínima de STORE.minInstallment), que acompanha o preço. As outras opções só diminuem as parcelas.
+ */
+function InstallmentsSelect({ cardPrice, value, onChange, error }: { cardPrice: string; value: string; onChange: (value: string) => void; error: ReactNode }) {
+  const parsed = parseMoney(cardPrice);
+  const card = typeof parsed === "number" ? parsed : null;
+  const max = card === null ? STORE.maxInstallments : installmentsFor(card).count;
+  const chosen = Number(value) || 0;
+  // Abaixo do máximo de agora; um limite salvo que ficou acima (o preço baixou) continua na lista para não sumir.
+  const counts = Array.from({ length: Math.max(max - 1, chosen) }, (_, index) => index + 1).reverse();
+  const label = (count: number) => (card === null ? `Até ${count}x` : count > 1 ? `Até ${count}x (${count}x de ${money(Math.round(card / count))})` : `Só 1x (${money(card)})`);
+  return (
+    <label>Parcelas no cartão
+      <select value={chosen ? String(chosen) : ""} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{card === null ? "Máximo possível" : `Máximo possível (${max}x)`}</option>
+        {counts.map((count) => <option key={count} value={String(count)}>{label(count)}{count >= max ? " · acima do possível" : ""}</option>)}
+      </select>
+      <small>Parcela mínima de {money(STORE.minInstallment)}. Escolha menos parcelas para limitar este produto.</small>
+      {error}
+    </label>
   );
 }
