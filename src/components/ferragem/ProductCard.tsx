@@ -56,6 +56,8 @@ export function PriceBlock({ product, compact = false }: { product: Product; com
  */
 export function InstallmentsTable({ product }: { product: Product }) {
   const { count } = installmentsFor(product.cardPrice);
+  // Sem parcelamento (só 1x), o preço no cartão já aparece no bloco de preços.
+  if (count < 2) return null;
   const options = Array.from({ length: count }, (_, index) => index + 1);
   return (
     <details className={s.installments}>

@@ -51,7 +51,7 @@ export const STORE: Store = {
   whatsapp: "556131420595",
   whatsappLabel: "(61) 3142-0595",
   maxInstallments: 10,
-  minInstallment: 500,
+  minInstallment: 3000,
   // Definido com a loja: R$ 25,00 uma vez por pedido, só na entrega com produto pesado.
   heavyFreight: 2500,
   retentionDays: 90,
