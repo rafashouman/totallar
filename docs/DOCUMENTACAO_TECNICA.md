@@ -321,7 +321,7 @@ A validação de pedido manual é diferente da vitrine: exige nome, itens e valo
 
 - Preço “de” apenas demonstra desconto; `cashPrice` e `cardPrice` determinam os totais.
 - Total = subtotal de itens menos desconto, limitado a zero, mais frete. O desconto do painel não pode superar o subtotal à vista.
-- Parcelamento: máximo de 10 vezes e parcela mínima de R$ 15,00, definidos em `STORE`. Quantidade máxima é `max(1, min(10, floor(totalCartao / 1500)))`.
+- Parcelamento: máximo de 10 vezes e parcela mínima de R$ 5,00, definidos em `STORE`. Quantidade máxima é `max(1, min(10, floor(totalCartao / 500)))`. A página do produto mostra a tabela de 1x até esse máximo.
 - Preferências no carrinho: `avista`, `link` ou `maquininha`. No fechamento, métodos efetivos: Pix, dinheiro, débito, crédito ou outro.
 - Somente crédito sugere o total de cartão no fechamento; demais métodos sugerem o total à vista. A loja pode informar outro valor recebido.
 - O link padrão é salvo em `ferragem_config`, documento `pagamento`. Campo vazio volta para `/pagamento-demonstracao`.

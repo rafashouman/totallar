@@ -10,7 +10,7 @@ import { getCatalog, getCatalogProduct } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
 import { AddToCart } from "@/components/ferragem/AddToCart";
 import { DeliveryCheck } from "@/components/ferragem/DeliveryCheck";
-import { PriceBlock } from "@/components/ferragem/ProductCard";
+import { InstallmentsTable, PriceBlock } from "@/components/ferragem/ProductCard";
 import { ProductArt } from "@/components/ferragem/ProductArt";
 import { ProductGallery } from "@/components/ferragem/ProductGallery";
 import { ProductRow } from "@/components/ferragem/ProductRow";
@@ -122,6 +122,7 @@ export default async function ProductPage({ params }: Props) {
             {product.summary && <p className={s.productSummary}>{product.summary}</p>}
 
             <PriceBlock product={product} />
+            <InstallmentsTable product={product} />
             <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado pelo link de pagamento que a loja envia, ou na maquininha, na entrega ou na loja.</span></p>
             {product.heavy && (
               <p className={s.heavyNote}>

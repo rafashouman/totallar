@@ -73,7 +73,7 @@ Se aparecer um aviso de que o pedido não foi registrado, ainda pode ser possív
 | Retirada na loja | Sem frete |
 | Entrega sem produto marcado como pesado | Sem frete |
 | Entrega com produto marcado como pesado ou volumoso | R$ 25,00 uma vez por pedido |
-| Cartão | Até 10 parcelas, respeitando o valor mínimo de R$ 15,00 por parcela |
+| Cartão | Até 10 parcelas, respeitando o valor mínimo de R$ 5,00 por parcela |
 
 O número de parcelas depende do total no cartão. A taxa de entrega não é multiplicada pelo número de produtos pesados. O peso informado em kg, sozinho, não muda o frete: o que define a cobrança é a marcação de produto pesado no cadastro.
 

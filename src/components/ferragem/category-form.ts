@@ -2,7 +2,7 @@
  * Cadastro de categorias pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * Departamento = categoria sem pai (tem ícone e aparece no menu). Subcategoria = filha de um departamento.
  */
-import type { Category, IconKey } from "./catalog-data";
+import { MENU_LIMIT, inMenu, type Category, type IconKey } from "./catalog-data";
 import { slugify } from "./product-form";
 
 /** Ícones disponíveis para os departamentos, com o nome que aparece no painel. */
@@ -17,7 +17,7 @@ export const ICON_KEYS = Object.keys(ICON_LABELS) as IconKey[];
 
 export const CATEGORY_LIMITS = { name: 40, short: 18 } as const;
 
-export type CategoryInput = { slug: string; name: string; short: string; icon: string; parent: string };
+export type CategoryInput = { slug: string; name: string; short: string; icon: string; parent: string; menu: boolean };
 export type CategoryErrors = Partial<Record<keyof CategoryInput, string>>;
 
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -29,6 +29,7 @@ export function toCategoryInput(category?: Category, parent = ""): CategoryInput
     short: category?.short ?? "",
     icon: category?.icon ?? "toolbox",
     parent: category?.parent ?? parent,
+    menu: category ? inMenu(category) : true,
   };
 }
 
@@ -56,12 +57,16 @@ export function fromCategoryInput(raw: Partial<CategoryInput>, list: readonly Ca
     else if (list.some((category) => category.parent === slug)) errors.parent = "Este departamento tem subcategorias: ele não pode virar subcategoria.";
   }
   if (!parent && !ICON_KEYS.includes(icon)) errors.icon = "Escolha um ícone.";
+  const menu = raw.menu !== false;
+  if (!parent && menu && list.filter((category) => !category.parent && category.slug !== slug && inMenu(category)).length >= MENU_LIMIT) {
+    errors.menu = `O menu já tem ${MENU_LIMIT} departamentos. Tire um do menu antes de incluir este.`;
+  }
 
   if (Object.keys(errors).length) return { category: null, errors };
   // Subcategoria herda o ícone do departamento: guarda o dele para a lista nunca ficar sem ícone.
   const inherited = parent ? list.find((category) => category.slug === parent)!.icon : icon;
   return {
-    category: { slug, name, ...(short && !parent ? { short } : {}), icon: inherited, ...(parent ? { parent } : {}) },
+    category: { slug, name, ...(short && !parent ? { short } : {}), icon: inherited, ...(parent ? { parent } : {}), menu },
     errors,
   };
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { discountPercent, installmentLabel, money, productPath, type Product } from "./catalog-data";
+import { ChevronDown } from "lucide-react";
+import { STORE, discountPercent, installmentLabel, installmentsFor, money, productPath, type Product } from "./catalog-data";
 import { QuickAdd } from "./AddToCart";
 import { ProductArt } from "./ProductArt";
 import s from "./ferragem.module.css";
@@ -46,5 +47,31 @@ export function PriceBlock({ product, compact = false }: { product: Product; com
         <dd>{installmentLabel(product)}{!compact && installmentLabel(product).includes("x de") ? ` (total ${money(product.cardPrice)})` : ""}</dd>
       </div>
     </dl>
+  );
+}
+
+/**
+ * Tabela de parcelas da página do produto, de 1x até o máximo da loja (STORE.maxInstallments),
+ * sem parcela abaixo de STORE.minInstallment. Abre e fecha sem JavaScript.
+ */
+export function InstallmentsTable({ product }: { product: Product }) {
+  const { count } = installmentsFor(product.cardPrice);
+  const options = Array.from({ length: count }, (_, index) => index + 1);
+  return (
+    <details className={s.installments}>
+      <summary>
+        <span>Ver parcelas: até {count}x sem juros</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <ul>
+        {options.map((n) => (
+          <li key={n}>
+            <span>{n}x de {money(Math.round(product.cardPrice / n))}</span>
+            <span>{n === 1 ? "no cartão" : "sem juros"}</span>
+          </li>
+        ))}
+      </ul>
+      <p>Total no cartão: {money(product.cardPrice)}. Parcela mínima de {money(STORE.minInstallment)}.</p>
+    </details>
   );
 }

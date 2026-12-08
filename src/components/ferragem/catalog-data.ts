@@ -51,7 +51,7 @@ export const STORE: Store = {
   whatsapp: "556131420595",
   whatsappLabel: "(61) 3142-0595",
   maxInstallments: 10,
-  minInstallment: 1500,
+  minInstallment: 500,
   // Definido com a loja: R$ 25,00 uma vez por pedido, só na entrega com produto pesado.
   heavyFreight: 2500,
   retentionDays: 90,
@@ -88,8 +88,33 @@ export type Category = {
   /** Ícone do departamento no menu e na página inicial. */
   icon: IconKey;
   parent?: string;
+  /** Aparece no menu principal do topo. Sem o campo (categorias antigas), aparece. */
+  menu?: boolean;
   position: number;
 };
+
+/** Máximo de departamentos no menu principal do topo. */
+export const MENU_LIMIT = 8;
+
+export const inMenu = (category: Pick<Category, "menu">) => category.menu !== false;
+
+export type MenuItem = Category & { subs: Category[] };
+
+/**
+ * Menu principal: departamentos marcados para o menu e com produto ativo, até MENU_LIMIT,
+ * cada um com as subcategorias marcadas que também têm produto.
+ */
+export function menuTree(list: readonly Category[], products: readonly Pick<Product, "category" | "subcategory">[]): MenuItem[] {
+  const withProducts = new Set<string>();
+  for (const product of products) {
+    withProducts.add(product.category);
+    if (product.subcategory) withProducts.add(product.subcategory);
+  }
+  return departments(list)
+    .filter((top) => inMenu(top) && withProducts.has(top.slug))
+    .slice(0, MENU_LIMIT)
+    .map((top) => ({ ...top, subs: subcategoriesOf(list, top.slug).filter((sub) => inMenu(sub) && withProducts.has(sub.slug)) }));
+}
 
 /** Departamentos que o painel grava na primeira vez, para a loja não começar vazia. Dá para editar e apagar depois. */
 export const DEFAULT_CATEGORIES: Omit<Category, "position">[] = [

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Clock, Hammer, MapPin, MessageCircle, Moon, Search, ShoppingCart, Sun, UserRound, X, type LucideIcon } from "lucide-react";
-import { STORE, cartPath, painelPath, storeWhatsApp, type Category } from "./catalog-data";
+import { ChevronDown, Clock, Hammer, MapPin, MessageCircle, Moon, Search, ShoppingCart, Sun, UserRound, X } from "lucide-react";
+import { STORE, cartPath, painelPath, storeWhatsApp, type MenuItem } from "./catalog-data";
 import { accountHint } from "./account-hint";
 import { useCart } from "./cart-store";
 import { setTheme, useTheme } from "./theme-store";
@@ -142,8 +142,8 @@ function HeaderSearch() {
   );
 }
 
-/** `categories`: só os departamentos, na ordem do painel. */
-export function StoreHeader({ categories }: { categories: readonly Category[] }) {
+/** `categories`: o menu já montado (`menuTree`), na ordem do painel. */
+export function StoreHeader({ categories }: { categories: readonly MenuItem[] }) {
   return (
     <header className={s.header}>
       <div className={s.headerInner}>
@@ -171,23 +171,85 @@ export function StoreHeader({ categories }: { categories: readonly Category[] })
   );
 }
 
-function CategoryNav({ categories }: { categories: readonly Category[] }) {
+/**
+ * Menu de departamentos. Cada departamento é um link; os que têm subcategorias abrem uma lista
+ * ao passar o mouse, ao focar pelo teclado ou tocando na setinha (celular).
+ */
+function CategoryNav({ categories }: { categories: readonly MenuItem[] }) {
   const pathname = usePathname();
-  const items: { href: string; label: string; icon: LucideIcon | null }[] = [
-    { href: STORE.basePath || "/", label: "Todos", icon: null },
-    ...categories.map((category) => ({ href: `${STORE.basePath}/categoria/${category.slug}`, label: category.short || category.name, icon: ICONS[category.icon] ?? null })),
-  ];
+  const params = useSearchParams();
+  const navRef = useRef<HTMLElement>(null);
+  const home = STORE.basePath || "/";
+  const sub = params.get("sub") ?? "";
+  // A lista aberta vale só no endereço em que foi aberta: trocar de página fecha.
+  const location = `${pathname}?${params.toString()}`;
+  const [opened, setOpened] = useState({ slug: "", at: "" });
+  const open = opened.at === location ? opened.slug : "";
+  const setOpen = (slug: string) => setOpened({ slug, at: location });
+
+  // Fecha ao clicar fora e com Esc.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!navRef.current?.contains(event.target as Node)) setOpened({ slug: "", at: "" });
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpened({ slug: "", at: "" });
+      (navRef.current?.querySelector(`[data-toggle="${open}"]`) as HTMLElement | null)?.focus();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
   return (
-    <nav className={s.catNav} aria-label="Categorias">
+    <nav className={s.catNav} aria-label="Categorias" ref={navRef}>
       <ul className={s.catList}>
-        {items.map(({ href, label, icon: Icon }) => {
-          const current = pathname === href;
+        <li className={s.catItem}>
+          <Link href={home} className={s.catLink} aria-current={pathname === home ? "page" : undefined}>Todos</Link>
+        </li>
+        {categories.map((category) => {
+          const href = `${STORE.basePath}/categoria/${category.slug}`;
+          const Icon = ICONS[category.icon];
+          const label = category.short || category.name;
+          const here = pathname === href;
+          const isOpen = open === category.slug;
+          const listId = `submenu-${category.slug}`;
           return (
-            <li key={href}>
-              <Link href={href} className={s.catLink} aria-current={current ? "page" : undefined}>
+            <li key={category.slug} className={s.catItem} data-open={isOpen || undefined} data-has-subs={category.subs.length > 0 || undefined}>
+              <Link href={href} className={s.catLink} aria-current={here ? "page" : undefined}>
                 {Icon && <Icon size={16} aria-hidden="true" />}
                 {label}
               </Link>
+              {category.subs.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className={s.catToggle}
+                    data-toggle={category.slug}
+                    aria-expanded={isOpen}
+                    aria-controls={listId}
+                    aria-label={`Subcategorias de ${category.name}`}
+                    onClick={() => setOpen(isOpen ? "" : category.slug)}
+                  >
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                  <ul id={listId} className={s.catMenu}>
+                    <li>
+                      <Link href={href} aria-current={here && !sub ? "page" : undefined}>Tudo em {category.name}</Link>
+                    </li>
+                    {category.subs.map((item) => (
+                      <li key={item.slug}>
+                        <Link href={`${href}?sub=${item.slug}`} aria-current={here && sub === item.slug ? "page" : undefined}>{item.name}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </li>
           );
         })}

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import DemoShell, { DEMO_CONTENT_ID } from "@/components/ui/DemoShell";
-import { STORE, departments } from "@/components/ferragem/catalog-data";
+import { STORE, menuTree } from "@/components/ferragem/catalog-data";
 import { StoreFooter, StoreHeader } from "@/components/ferragem/StoreChrome";
 import s from "@/components/ferragem/ferragem.module.css";
 import { ruaFonts } from "@/components/rua/fonts";
 import { TemplateFx } from "@/components/templates/TemplateFx";
+import { getCatalog } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
 import { THEME_SCRIPT } from "@/components/ferragem/theme-store";
 import "./globals.css";
@@ -22,7 +23,8 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const menu = departments(await getCategories());
+  const [categories, products] = await Promise.all([getCategories(), getCatalog()]);
+  const menu = menuTree(categories, products);
   return (
     // O script do <head> põe data-theme antes da hidratação: o React não deve reclamar dessa diferença.
     <html lang="pt-BR" className={`scroll-smooth ${ruaFonts}`} suppressHydrationWarning>
