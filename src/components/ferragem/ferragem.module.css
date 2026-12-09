@@ -3478,6 +3478,19 @@
   font-weight: 600;
 }
 
+/* Opção sem saldo (estoque por opção): borda tracejada, apagada e sem clique. */
+.variantOptions input:disabled { cursor: not-allowed; }
+
+.variantOptions input:disabled + span {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.variantOptions input:disabled + span small {
+  margin-left: 4px;
+  font-weight: 500;
+}
+
 .variantOptions input:checked + span {
   border-color: var(--accent);
   background: var(--accent);

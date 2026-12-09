@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Variation } from "@/components/ferragem/catalog-data";
+import { settleStockKeys } from "@/lib/ferragem-catalog";
 import { DEFAULT_VARIATIONS, type VariationType } from "@/components/ferragem/variation-form";
 import { getDb } from "@/lib/mongodb";
 
@@ -15,7 +16,7 @@ const SEEDED = "variacoes-iniciais";
 type VariationDoc = Omit<VariationType, "slug"> & { _id: string; updatedAt: Date };
 
 const collection = async () => (await getDb()).collection<VariationDoc>(COLLECTION);
-type ProductDoc = { _id: string; variations?: Variation[]; cashPrice: number; cardPrice: number; listPrice?: number; updatedAt: Date };
+type ProductDoc = { _id: string; sku: string; variations?: Variation[]; cashPrice: number; cardPrice: number; listPrice?: number; updatedAt: Date };
 const products = async () => (await getDb()).collection<ProductDoc>("ferragem_produtos");
 
 /** Depois de tirar opções com preço próprio, o preço do produto volta a ser o da opção mais barata que ficou. */
@@ -36,6 +37,21 @@ async function refreshOptionPrices(name: string) {
         : { $set: { cashPrice: cheapest.cashPrice, cardPrice: cheapest.cardPrice }, $unset: { listPrice: "" } },
     );
   }
+}
+
+/**
+ * Roda a mudança e acerta o estoque dos produtos que separam o estoque por esta variação: se ela sumiu do produto
+ * (ou ficou sem opção), o saldo das opções volta para o produto em vez de sumir.
+ */
+async function keepingStock<T>(name: string, run: () => Promise<T>): Promise<T> {
+  const list = await products();
+  const before = await list.find({ variations: { $elemMatch: { name, stock: true } } }, { projection: { sku: 1, variations: 1 } }).toArray();
+  const result = await run();
+  for (const doc of before) {
+    const after = await list.findOne({ _id: doc._id }, { projection: { sku: 1, variations: 1 } });
+    if (after) await settleStockKeys(after, doc);
+  }
+  return result;
 }
 
 async function seedOnce() {
@@ -81,33 +97,36 @@ export async function saveVariationType(type: Omit<VariationType, "position">, i
   }
   const before = await types.findOneAndUpdate({ _id: slug }, { $set: { ...fields, updatedAt: now } });
   if (!before) return "sumiu";
-  const list = await products();
-  const removed = before.options.filter((option) => !fields.options.includes(option));
-  if (removed.length) {
-    await list.updateMany(
-      { "variations.name": before.name },
-      { $pull: { "variations.$[v].options": { $in: removed }, "variations.$[v].prices": { option: { $in: removed } } }, $set: { updatedAt: now } },
-      { arrayFilters: [{ "v.name": before.name }] },
-    );
-    await refreshOptionPrices(before.name);
-  }
-  if (before.name !== fields.name) {
-    await list.updateMany(
-      { "variations.name": before.name },
-      { $set: { "variations.$[v].name": fields.name, updatedAt: now } },
-      { arrayFilters: [{ "v.name": before.name }] },
-    );
-  }
-  // Variação que ficou sem nenhuma opção no produto sai dele.
-  await list.updateMany({ "variations.options": { $size: 0 } }, { $pull: { variations: { options: { $size: 0 } } } });
-  return "ok";
+  return keepingStock(before.name, async () => {
+    const list = await products();
+    const removed = before.options.filter((option) => !fields.options.includes(option));
+    if (removed.length) {
+      await list.updateMany(
+        { "variations.name": before.name },
+        { $pull: { "variations.$[v].options": { $in: removed }, "variations.$[v].prices": { option: { $in: removed } } }, $set: { updatedAt: now } },
+        { arrayFilters: [{ "v.name": before.name }] },
+      );
+      await refreshOptionPrices(before.name);
+    }
+    if (before.name !== fields.name) {
+      await list.updateMany(
+        { "variations.name": before.name },
+        { $set: { "variations.$[v].name": fields.name, updatedAt: now } },
+        { arrayFilters: [{ "v.name": before.name }] },
+      );
+    }
+    // Variação que ficou sem nenhuma opção no produto sai dele.
+    await list.updateMany({ "variations.options": { $size: 0 } }, { $pull: { variations: { options: { $size: 0 } } } });
+    return "ok" as const;
+  });
 }
 
 /** Apaga o tipo e tira a variação dos produtos que usavam. Devolve quantos produtos mudaram. */
 export async function deleteVariationType(slug: string): Promise<number | null> {
   const before = await (await collection()).findOneAndDelete({ _id: slug });
   if (!before) return null;
-  const result = await (await products()).updateMany({ "variations.name": before.name }, { $pull: { variations: { name: before.name } }, $set: { updatedAt: new Date() } });
+  const result = await keepingStock(before.name, async () =>
+    (await products()).updateMany({ "variations.name": before.name }, { $pull: { variations: { name: before.name } }, $set: { updatedAt: new Date() } }));
   return result.modifiedCount;
 }
 

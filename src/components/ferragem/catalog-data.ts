@@ -219,6 +219,8 @@ export type Product = {
    * aí a loja não limita e o servidor confere o pedido.
    */
   stock?: number;
+  /** Saldo de cada opção da variação que separa o estoque (opção → saldo). Vem do estoque na leitura, como `stock`. */
+  optionStock?: Record<string, number>;
 };
 
 /** Preço de uma opção, em centavos. Mesmo formato do preço do produto. */
@@ -227,13 +229,15 @@ export type OptionPrice = { option: string; cashPrice: number; cardPrice: number
 /**
  * Um tipo de variação usado no produto, com as opções que ele tem. Com `prices`, cada opção tem preço próprio
  * (no máximo uma variação por produto muda o preço); o preço do produto passa a ser o da opção mais barata.
+ * Com `stock`, cada opção tem saldo próprio no Estoque (no máximo uma variação por produto).
  */
-export type Variation = { name: string; options: string[]; prices?: OptionPrice[] };
+export type Variation = { name: string; options: string[]; prices?: OptionPrice[]; stock?: true };
 
 /** O que a lista de produtos precisa: sem ficha técnica e textos longos, para o catálogo grande abrir rápido. */
-export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, installments, summary, badge, image, heavy, moreCategories, together, variations, stock }: Product): Product => ({
+export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, installments, summary, badge, image, heavy, moreCategories, together, variations, stock, optionStock }: Product): Product => ({
   slug, name, brand, category, ...(subcategory ? { subcategory } : {}), sku, unit, listPrice, cashPrice, cardPrice, ...(installments ? { installments } : {}), summary, badge, image, heavy, specs: [],
   ...(moreCategories?.length ? { moreCategories } : {}), ...(together?.length ? { together } : {}), ...(variations?.length ? { variations } : {}), ...(stock === undefined ? {} : { stock }),
+  ...(optionStock ? { optionStock } : {}),
 });
 
 // ---------- estoque na loja ----------
@@ -241,8 +245,24 @@ export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, li
 /** Produto com saldo zerado: aparece como indisponível, sem preço. */
 export const isUnavailable = (product: Pick<Product, "stock">) => product.stock !== undefined && product.stock <= 0;
 
-/** Quanto do produto cabe no carrinho ao todo (somando todas as variações). */
-export const stockLimit = (product: Pick<Product, "stock">) => Math.max(0, Math.min(MAX_QTY, product.stock ?? MAX_QTY));
+/**
+ * Quanto cabe no carrinho. Com estoque por opção e a opção escolhida (`picks`, na ordem das variações), é o saldo dela;
+ * sem escolha, o total do produto.
+ */
+export const stockLimit = (product: Pick<Product, "stock" | "optionStock" | "variations">, picks?: readonly string[]) =>
+  Math.max(0, Math.min(MAX_QTY, variantStock(product, picks) ?? MAX_QTY));
+
+/** Saldo da opção escolhida (estoque por opção) ou do produto. `undefined` = estoque não respondeu. */
+export function variantStock(product: Pick<Product, "stock" | "optionStock" | "variations">, picks?: readonly string[]) {
+  const split = stockVariation(product);
+  const option = split && picks?.[split.index];
+  if (!option || !product.optionStock) return product.stock;
+  return product.optionStock[option] ?? 0;
+}
+
+/** Opção esgotada (só na variação que separa o estoque). */
+export const optionSoldOut = (product: Pick<Product, "optionStock" | "variations">, variationIndex: number, option: string) =>
+  Boolean(product.optionStock) && stockVariation(product)?.index === variationIndex && (product.optionStock![option] ?? 0) <= 0;
 
 /** Mensagem do botão de produto indisponível. */
 export const availabilityMessage = (product: Pick<Product, "name" | "sku">, url?: string) =>
@@ -289,6 +309,45 @@ export function withVariantPrice<T extends Product>(product: T, picks?: readonly
   const price = option ? priced.variation.prices?.find((item) => item.option === option) : undefined;
   if (!price) return product;
   return { ...product, cashPrice: price.cashPrice, cardPrice: price.cardPrice, listPrice: price.listPrice };
+}
+
+/** A variação que separa o estoque, com a posição dela entre as variações do produto. */
+export function stockVariation(product: Pick<Product, "variations">) {
+  const list = variationsOf(product);
+  const index = list.findIndex((variation) => variation.stock);
+  return index < 0 ? null : { index, variation: list[index] };
+}
+
+/** Parte da chave de estoque que vem da opção: "110 V" → "110-v". */
+export const optionKey = (option: string) =>
+  option.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "opcao";
+
+/** Chave no Estoque: o código do produto, ou "código.opção" quando o estoque é por opção. */
+export const stockKeyOf = (sku: string, option?: string) => (option ? `${sku}.${optionKey(option)}` : sku);
+
+/** Todas as chaves de estoque do produto, com a opção de cada uma (sem opção = estoque do produto). */
+export function stockKeysOf(product: Pick<Product, "sku" | "variations">): { key: string; option?: string }[] {
+  const split = stockVariation(product);
+  return split ? split.variation.options.map((option) => ({ key: stockKeyOf(product.sku, option), option })) : [{ key: product.sku }];
+}
+
+/** Chave de estoque da escolha do cliente. */
+export function pickedStockKey(product: Pick<Product, "sku" | "variations">, picks?: readonly string[]) {
+  const split = stockVariation(product);
+  return stockKeyOf(product.sku, split ? picks?.[split.index] : undefined);
+}
+
+/** Nome do saldo da escolha: o do produto, ou "Produto (Tensão: 220 V)" no estoque por opção. */
+export function stockName(product: Pick<Product, "name" | "variations">, picks?: readonly string[]) {
+  const split = stockVariation(product);
+  const option = split && picks?.[split.index];
+  return option ? `${product.name} (${split.variation.name}: ${option})` : product.name;
+}
+
+/** Diz se outra escolha do mesmo produto tira do mesmo saldo que `picks` (sempre, sem estoque por opção). */
+export function sameStockAs(product: Pick<Product, "variations">, picks: readonly string[]) {
+  const split = stockVariation(product);
+  return (other: { variant?: readonly string[] }) => !split || (other.variant ?? [])[split.index] === picks[split.index];
 }
 
 /** "Tensão: 220 V · Cor: Preto". Vazio sem variações. */

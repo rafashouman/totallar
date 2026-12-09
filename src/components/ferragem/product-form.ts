@@ -2,7 +2,7 @@
  * Cadastro de produtos pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * O servidor sempre revalida: o navegador só ajuda a mostrar o erro antes de enviar.
  */
-import { STORE, productPhotos, type Category, type OptionPrice, type Product, type Variation } from "./catalog-data";
+import { STORE, optionKey, productPhotos, type Category, type OptionPrice, type Product, type Variation } from "./catalog-data";
 
 export const LIMITS = {
   name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99,
@@ -61,6 +61,8 @@ export type ProductInput = {
   priceBy: string;
   /** Preço de cada opção da variação `priceBy`, em texto, como os preços do produto. */
   optionPrices: Record<string, OptionPriceInput>;
+  /** Nome da variação que separa o estoque (cada opção com saldo próprio), ou vazio quando o estoque é do produto. */
+  stockBy: string;
 };
 
 export type OptionPriceInput = { cash: string; card: string; list: string };
@@ -123,6 +125,7 @@ export function toInput(product?: StoredProduct): ProductInput {
     moreCategories: product?.moreCategories ?? [],
     together: product?.together ?? [],
     variations: (product?.variations ?? []).map(({ name, options }) => ({ name, options })),
+    stockBy: product?.variations?.find((variation) => variation.stock)?.name ?? "",
     priceBy: product?.variations?.find((variation) => variation.prices?.length)?.name ?? "",
     optionPrices: Object.fromEntries(
       (product?.variations?.find((variation) => variation.prices?.length)?.prices ?? []).map((price) => [
@@ -265,6 +268,22 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
         card = cheapest.cardPrice;
         list = cheapest.listPrice ?? null;
       }
+    }
+  }
+
+  // Estoque por opção: cada opção vira uma linha no Estoque, com chave própria.
+  const stockBy = line(raw.stockBy, LIMITS.optionText);
+  if (stockBy) {
+    const variation = variations.find((item) => item.name === stockBy);
+    if (!variation) errors.stockBy = "Marque as opções da variação que separa o estoque.";
+    else {
+      const seen = new Map<string, string>();
+      for (const option of variation.options) {
+        const twin = seen.get(optionKey(option));
+        if (twin) { errors.stockBy = `"${twin}" e "${option}" ficam iguais no Estoque. Deixe só uma das duas.`; break; }
+        seen.set(optionKey(option), option);
+      }
+      if (!errors.stockBy) variation.stock = true;
     }
   }
 

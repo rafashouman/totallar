@@ -5,7 +5,7 @@ import { Plus, Search, Trash2 } from "lucide-react";
 import { saveFerragemOrder } from "@/app/actions/ferragemPainel";
 import type { AccountAddress } from "./account-hint";
 import { AddressFields } from "./AddressFields";
-import { CASH_PLAN, MAX_QTY, installmentsFor, machinePlace, money, readPlan, splitText, type PayChoice } from "./catalog-data";
+import { CASH_PLAN, MAX_QTY, installmentsFor, machinePlace, money, readPlan, splitText, stockKeyOf, stockVariation, variationsOf, withVariantPrice, type PayChoice } from "./catalog-data";
 import { Dialogo } from "./Dialogo";
 import { parseDraft, suggestedFreight, totalsOf, type OrderItem, type PanelOrder } from "./order-model";
 import { NOTE_PANEL_MAX, type OrderMode } from "./order-status";
@@ -21,9 +21,28 @@ let nextKey = 1;
 
 const toLine = (item: OrderItem): Line => ({
   key: nextKey++,
-  item: { slug: item.slug, sku: item.sku, name: item.name, heavy: item.heavy },
+  item: { slug: item.slug, sku: item.sku, name: item.name, heavy: item.heavy, ...(item.stockKey ? { stockKey: item.stockKey } : {}) },
   qty: String(item.qty), cash: moneyInput(item.cashPrice) || "0", card: moneyInput(item.cardPrice) || "0",
 });
+type Found = { product: AdminProduct; item: Omit<OrderItem, "slug" | "qty" | "heavy"> };
+
+/** O produto como opção da busca; com estoque por opção, uma entrada por opção, com o preço dela. */
+function choicesOf(product: AdminProduct): Found[] {
+  const split = stockVariation(product);
+  if (!split) return [{ product, item: { sku: product.sku, name: product.name, cashPrice: product.cashPrice, cardPrice: product.cardPrice } }];
+  return split.variation.options.map((option) => {
+    const picks = variationsOf(product).map((_, index) => (index === split.index ? option : ""));
+    const priced = withVariantPrice(product, picks);
+    return {
+      product,
+      item: {
+        sku: product.sku, name: `${product.name} (${split.variation.name}: ${option})`.slice(0, 120),
+        cashPrice: priced.cashPrice, cardPrice: priced.cardPrice, stockKey: stockKeyOf(product.sku, option),
+      },
+    };
+  });
+}
+
 /** Texto do campo em centavos; vazio vale zero e texto inválido vira NaN (a validação recusa). */
 const cents = (text: string) => {
   const value = parseMoney(text);
@@ -71,17 +90,22 @@ export function OrderEditor({ order, products, onClose, onSaved, onExpired }: {
   const plan = readPlan(pay, card);
   const suggested = suggestedFreight(items, mode);
   const terms = normalize(query).split(/\s+/).filter(Boolean);
-  const found = terms.length
-    ? (products ?? []).filter((product) => terms.every((term) => normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""}`).includes(term))).slice(0, 8)
+  // Produto com estoque por opção aparece uma vez por opção: a baixa sai do saldo certo.
+  const found: Found[] = terms.length
+    ? (products ?? [])
+      .filter((product) => terms.every((term) => normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""}`).includes(term)))
+      .flatMap(choicesOf)
+      .slice(0, 8)
     : [];
 
-  function add(product: AdminProduct) {
+  function add({ product, item }: Found) {
     setDirty(true);
     setQuery("");
+    const key = item.stockKey ?? item.sku;
     setLines((current) => {
-      const same = current.find((line) => line.item.sku === product.sku);
+      const same = current.find((line) => (line.item.stockKey ?? line.item.sku) === key);
       if (same) return current.map((line) => (line === same ? { ...line, qty: String(Math.min(MAX_QTY, (Number(line.qty) || 0) + 1)) } : line));
-      return [...current, toLine({ slug: product.slug, sku: product.sku, name: product.name, qty: 1, cashPrice: product.cashPrice, cardPrice: product.cardPrice, heavy: Boolean(product.heavy) })];
+      return [...current, toLine({ ...item, slug: product.slug, qty: 1, heavy: Boolean(product.heavy) })];
     });
   }
 
@@ -129,12 +153,12 @@ export function OrderEditor({ order, products, onClose, onSaved, onExpired }: {
             {terms.length > 0 && (
               <ul className={p.found}>
                 {found.length === 0 && <li><p>{products ? "Nenhum produto com essa busca." : "Carregando produtos…"}</p></li>}
-                {found.map((product) => (
-                  <li key={product.slug}>
-                    <button type="button" onClick={() => add(product)}>
+                {found.map((choice) => (
+                  <li key={choice.item.stockKey ?? choice.product.slug}>
+                    <button type="button" onClick={() => add(choice)}>
                       <Plus size={16} aria-hidden="true" />
-                      <span>{product.name}<small>{product.sku}{product.active ? "" : " · fora da loja"}</small></span>
-                      <b>{money(product.cashPrice)}</b>
+                      <span>{choice.item.name}<small>{choice.product.sku}{choice.product.active ? "" : " · fora da loja"}</small></span>
+                      <b>{money(choice.item.cashPrice)}</b>
                     </button>
                   </li>
                 ))}

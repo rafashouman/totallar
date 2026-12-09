@@ -30,7 +30,7 @@ export type OrderDoc = {
   version?: number;
   origin?: OrderOrigin;
   customerId?: ObjectId;
-  items: { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice?: number; heavy?: boolean }[];
+  items: { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice?: number; heavy?: boolean; stockKey?: string }[];
   customer: { name: string; phone: string; email?: string };
   mode: OrderMode;
   address: (Partial<OrderAddress> & { street: string; district: string }) | null;
@@ -87,6 +87,7 @@ function itemsOf(doc: OrderDoc): OrderItem[] {
   return list.map((item) => ({
     slug: String(item.slug ?? ""), sku: String(item.sku ?? ""), name: String(item.name), qty: Number(item.qty), cashPrice: Number(item.cashPrice),
     cardPrice: Number(item.cardPrice ?? Math.round(item.cashPrice * ratio)), heavy: Boolean(item.heavy),
+    ...(item.stockKey ? { stockKey: String(item.stockKey) } : {}),
   }));
 }
 
@@ -181,7 +182,7 @@ async function syncClosing(_id: ObjectId) {
 
   const claimed = await collection.findOneAndUpdate({ _id, status: doc.status, stockApplied: sold ? { $ne: true } : true }, { $set: { stockApplied: sold } });
   if (claimed) {
-    await applyOrderToStock(STOCK_BASE, claimed.items.map((item) => ({ key: String(item.sku ?? ""), qty: item.qty })), sold ? -1 : 1, `Pedido ${claimed.code}${sold ? "" : " (estorno)"}`);
+    await applyOrderToStock(STOCK_BASE, claimed.items.map((item) => ({ key: String(item.stockKey ?? item.sku ?? ""), qty: item.qty })), sold ? -1 : 1, `Pedido ${claimed.code}${sold ? "" : " (estorno)"}`);
     refreshStoreStock();
   }
 

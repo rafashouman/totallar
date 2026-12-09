@@ -127,7 +127,7 @@ export function TogetherPicker({ products, self, value, onChange, error }: {
  */
 export type Pricing = { priceBy: string; optionPrices: Record<string, OptionPriceInput> };
 
-export function VariationsPicker({ types, value, onChange, onManage, error, pricing, onPricing, basePrice, priceError }: {
+export function VariationsPicker({ types, value, onChange, onManage, error, pricing, onPricing, basePrice, priceError, stockBy, onStockBy, stockError, isNew }: {
   types: readonly VariationType[];
   value: readonly Variation[];
   onChange: (value: Variation[]) => void;
@@ -139,6 +139,12 @@ export function VariationsPicker({ types, value, onChange, onManage, error, pric
   /** Preço do produto, para começar as opções com ele. */
   basePrice: OptionPriceInput;
   priceError?: React.ReactNode;
+  /** Variação que separa o estoque (cada opção com saldo próprio), ou vazio. */
+  stockBy: string;
+  onStockBy: (name: string) => void;
+  stockError?: React.ReactNode;
+  /** Produto novo: ainda não tem saldo para levar à primeira opção. */
+  isNew: boolean;
 }) {
   const id = useId();
   const byName = new Map(types.map((type) => [type.name, type]));
@@ -185,6 +191,7 @@ export function VariationsPicker({ types, value, onChange, onManage, error, pric
                 onClick={() => {
                   onChange(value.filter((_, at) => at !== index));
                   if (pricing.priceBy === variation.name) onPricing({ priceBy: "", optionPrices: {} });
+                  if (stockBy === variation.name) onStockBy("");
                 }}
               >
                 Tirar
@@ -216,15 +223,27 @@ export function VariationsPicker({ types, value, onChange, onManage, error, pric
                 onChange={(optionPrices) => onPricing({ priceBy: variation.name, optionPrices })}
               />
             )}
+            <label className={g.check}>
+              <input type="checkbox" checked={stockBy === variation.name} onChange={(e) => onStockBy(e.target.checked ? variation.name : "")} />
+              Cada {variation.name.toLowerCase()} tem estoque próprio
+            </label>
+            {stockBy === variation.name && (
+              <small>
+                No Estoque, cada opção marcada vira uma linha com saldo próprio. Na loja, a opção sem saldo aparece como esgotada.
+                {isNew ? " Depois de salvar, dê entrada de cada opção na aba Estoque." : " Ao salvar, o saldo atual do produto vai para a primeira opção; acerte as outras na aba Estoque."}
+              </small>
+            )}
           </div>
         );
       })}
       <small>
-        O cliente escolhe uma opção de cada variação antes de pôr no carrinho. O estoque é o do produto. Se o preço muda conforme a opção,
-        marque isso na variação (só uma por produto): a loja mostra &quot;a partir de&quot; com o menor preço. Variação sem opção marcada não é salva.
+        O cliente escolhe uma opção de cada variação antes de pôr no carrinho. Se o preço muda conforme a opção, marque isso na variação
+        (só uma por produto): a loja mostra &quot;a partir de&quot; com o menor preço. O estoque é do produto, a não ser que uma variação
+        (só uma) tenha estoque próprio por opção. Variação sem opção marcada não é salva.
       </small>
       {error}
       {priceError}
+      {stockError}
     </fieldset>
   );
 }

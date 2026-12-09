@@ -247,7 +247,10 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
             <label>Custo (só a loja vê)<input inputMode="decimal" value={editing.input.costPrice} onChange={(e) => update("costPrice", e.target.value)} placeholder="22,00" /><small>Usado na margem do painel de vendas.</small>{err("costPrice")}</label>
             <label>Peso em kg (opcional)<input inputMode="decimal" value={editing.input.weight} onChange={(e) => update("weight", e.target.value)} placeholder="1,5" />{err("weight")}</label>
             <label>Código de barras (opcional)<input inputMode="numeric" maxLength={14} value={editing.input.barcode} onChange={(e) => update("barcode", e.target.value)} />{err("barcode")}</label>
-            {editing.mode === "novo" && (
+            {editing.mode === "novo" && editing.input.stockBy && (
+              <p className={g.sub}>Estoque por {editing.input.stockBy.toLowerCase()}: depois de salvar, dê entrada de cada opção na aba Estoque.</p>
+            )}
+            {editing.mode === "novo" && !editing.input.stockBy && (
               <>
                 <label>Estoque inicial<input inputMode="numeric" maxLength={5} value={stock.qty} placeholder="0" onChange={(e) => setStock({ ...stock, qty: e.target.value.replace(/\D/g, "") })} /><small>Vazio ou 0: o produto aparece como indisponível até a entrada no Estoque.</small></label>
                 <label>Estoque mínimo (opcional)<input inputMode="numeric" maxLength={5} value={stock.min} onChange={(e) => setStock({ ...stock, min: e.target.value.replace(/\D/g, "") })} /></label>
@@ -268,6 +271,10 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
                 onPricing={(value) => setEditing((current) => current && { ...current, input: { ...current.input, ...value }, errors: { ...current.errors, optionPrices: undefined, cashPrice: undefined, cardPrice: undefined, listPrice: undefined } })}
                 basePrice={{ cash: editing.input.cashPrice, card: editing.input.cardPrice, list: editing.input.listPrice }}
                 priceError={err("optionPrices")}
+                stockBy={editing.input.stockBy}
+                onStockBy={(value) => update("stockBy", value)}
+                stockError={err("stockBy")}
+                isNew={editing.mode === "novo"}
               />
             </div>
             <div className={g.wide}>

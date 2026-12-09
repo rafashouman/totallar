@@ -3,8 +3,9 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { Binary } from "mongodb";
 import { revalidateTag, unstable_cache } from "next/cache";
-import { productPhotos, toCard, type Product } from "@/components/ferragem/catalog-data";
+import { productPhotos, stockKeyOf, stockKeysOf, stockVariation, toCard, type Product } from "@/components/ferragem/catalog-data";
 import { replaceMainPhoto, type AdminProduct, type StoredProduct } from "@/components/ferragem/product-form";
+import { transferStock } from "@/lib/gestao-stock";
 import { getDb } from "@/lib/mongodb";
 
 /**
@@ -33,16 +34,16 @@ const toProduct = (doc: ProductDoc): Product => {
 const collection = async () => (await getDb()).collection<ProductDoc>(COLLECTION);
 const stockLevels = async () => (await getDb()).collection<{ _id: string; qty: number }>(`${STOCK_BASE}_estoque`);
 
-/** Saldo por código, só dos produtos com controle de estoque. */
-async function stockBySku(skus?: readonly string[]): Promise<Record<string, number>> {
-  const docs = await (await stockLevels()).find(skus ? { _id: { $in: [...skus] } } : {}, { projection: { qty: 1 } }).toArray();
+/** Saldo por chave de estoque (código do produto, ou "código.opção" no estoque por opção). */
+async function stockBySku(keys?: readonly string[]): Promise<Record<string, number>> {
+  const docs = await (await stockLevels()).find(keys ? { _id: { $in: [...keys] } } : {}, { projection: { qty: 1 } }).toArray();
   return Object.fromEntries(docs.map((doc) => [doc._id, Math.max(0, Number(doc.qty) || 0)]));
 }
 
 const readStockMap = unstable_cache(() => stockBySku(), ["ferragem-estoque-loja"], { tags: [STOCK_TAG], revalidate: 60 });
 
 /** Saldo de agora, sem cache: o servidor confere o pedido com ele. */
-export const currentStock = (skus: readonly string[]) => stockBySku(skus);
+export const currentStock = (keys: readonly string[]) => stockBySku(keys);
 
 /** A loja volta a ler o estoque. Chame depois de qualquer entrada, saída ou baixa de pedido. */
 export const refreshStoreStock = () => revalidateTag(STOCK_TAG, { expire: 0 });
@@ -56,25 +57,48 @@ async function storeStock(): Promise<Record<string, number> | null> {
   }
 }
 
-/** Todo produto tem estoque controlado: sem saldo lançado, vale 0 (indisponível até a loja dar entrada). */
-const withStock = <T extends Product>(product: T, stock: Record<string, number> | null): T =>
-  stock ? { ...product, stock: stock[product.sku] ?? 0 } : product;
+/**
+ * Todo produto tem estoque controlado: sem saldo lançado, vale 0 (indisponível até a loja dar entrada).
+ * Com estoque por opção, `stock` é a soma das opções e `optionStock` traz o saldo de cada uma.
+ */
+function withStock<T extends Product>(product: T, stock: Record<string, number> | null): T {
+  if (!stock) return product;
+  const split = stockVariation(product);
+  if (!split) return { ...product, stock: stock[product.sku] ?? 0 };
+  const optionStock = Object.fromEntries(split.variation.options.map((option) => [option, stock[stockKeyOf(product.sku, option)] ?? 0]));
+  return { ...product, stock: Object.values(optionStock).reduce((sum, qty) => sum + qty, 0), optionStock };
+}
 
 /**
  * Cria o controle de estoque (saldo 0) dos produtos que ainda não têm. Pode repetir: só grava o que falta.
  * Assim o painel de Estoque mostra todos os produtos, e nenhum fica "sem controle".
  */
-export async function ensureStockRecords(skus: readonly string[]) {
-  if (!skus.length) return;
+export async function ensureStockRecords(keys: readonly string[]) {
+  if (!keys.length) return;
   const levels = await stockLevels();
-  const known = new Set((await levels.find({ _id: { $in: [...skus] } }, { projection: { _id: 1 } }).toArray()).map((doc) => doc._id));
-  const missing = [...new Set(skus)].filter((sku) => !known.has(sku));
+  const known = new Set((await levels.find({ _id: { $in: [...keys] } }, { projection: { _id: 1 } }).toArray()).map((doc) => doc._id));
+  const missing = [...new Set(keys)].filter((key) => !known.has(key));
   if (!missing.length) return;
   const now = new Date();
   await (await getDb()).collection<{ _id: string; qty: number; min: number; updatedAt: Date }>(`${STOCK_BASE}_estoque`).bulkWrite(
     missing.map((sku) => ({ updateOne: { filter: { _id: sku }, update: { $setOnInsert: { qty: 0, min: 0, updatedAt: now } }, upsert: true } })),
     { ordered: false },
   );
+  refreshStoreStock();
+}
+
+/**
+ * Depois de salvar: cria as chaves de estoque do produto e, se ele passou a separar o estoque por outra variação
+ * (ou deixou de separar), leva o saldo das chaves antigas para a primeira chave nova. Assim nenhum saldo some.
+ */
+export async function settleStockKeys(product: Pick<Product, "sku" | "variations">, before?: Pick<Product, "sku" | "variations">) {
+  const keys = stockKeysOf(product).map((item) => item.key);
+  await ensureStockRecords(keys);
+  const split = stockVariation(product)?.variation.name;
+  if (!before || stockVariation(before)?.variation.name === split) return;
+  const fresh = new Set(keys);
+  const old = stockKeysOf(before).map((item) => item.key).filter((key) => !fresh.has(key));
+  await transferStock(STOCK_BASE, old, keys[0], split ? `Estoque separado por ${split}` : "Estoque voltou a ser do produto");
   refreshStoreStock();
 }
 
@@ -129,10 +153,11 @@ export async function listAdminProducts(): Promise<AdminProduct[]> {
   }));
 }
 
-export async function adminSkus(): Promise<Set<string>> {
+/** Chaves de estoque de todos os produtos do cadastro: só elas aceitam entrada e saída. */
+export async function adminStockKeys(): Promise<Set<string>> {
   try {
-    const docs = await (await collection()).find({}, { projection: { sku: 1 } }).toArray();
-    return new Set(docs.map((doc) => doc.sku));
+    const docs = await (await collection()).find({}, { projection: { sku: 1, variations: 1 } }).toArray();
+    return new Set(docs.flatMap((doc) => stockKeysOf(doc).map((item) => item.key)));
   } catch {
     return new Set();
   }

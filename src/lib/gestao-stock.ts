@@ -80,3 +80,21 @@ export async function setStockLevel(base: string, key: string, qty: number | und
   const delta = qty === undefined ? 0 : qty - (before?.qty ?? 0);
   if (delta) await (await moves(base)).insertOne({ key, delta, reason, at });
 }
+
+/** Leva todo o saldo de `from` para `to` (troca de chave do mesmo produto), registrando os movimentos. */
+export async function transferStock(base: string, from: readonly string[], to: string, reason: string) {
+  if (!from.length) return;
+  const collection = await levels(base);
+  const at = new Date();
+  const docs = await collection.find({ _id: { $in: [...from] }, qty: { $gt: 0 } }).toArray();
+  const taken: { key: string; qty: number }[] = [];
+  for (const doc of docs) {
+    // Só zera se o saldo não mudou no meio: senão a diferença se perderia.
+    const result = await collection.updateOne({ _id: doc._id, qty: doc.qty }, { $set: { qty: 0, updatedAt: at } });
+    if (result.modifiedCount) taken.push({ key: doc._id, qty: doc.qty });
+  }
+  const total = taken.reduce((sum, item) => sum + item.qty, 0);
+  if (!total) return;
+  await collection.updateOne({ _id: to }, { $inc: { qty: total }, $set: { updatedAt: at }, $setOnInsert: { min: 0 } }, { upsert: true });
+  await (await moves(base)).insertMany([...taken.map((item) => ({ key: item.key, delta: -item.qty, reason, at })), { key: to, delta: total, reason, at }]);
+}

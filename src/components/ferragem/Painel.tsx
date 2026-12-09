@@ -8,7 +8,7 @@ import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
 import { listFerragemVariations } from "@/app/actions/ferragemVariacoes";
 import { EstoqueView } from "@/components/gestao/EstoqueView";
 import type { StockAdapter } from "@/components/gestao/model";
-import { DEMO_PAYMENT_LINK, STORE, categoryNames, type Category } from "./catalog-data";
+import { DEMO_PAYMENT_LINK, STORE, categoryNames, stockKeysOf, type Category } from "./catalog-data";
 import { BannersTab } from "./BannersTab";
 import { CategoriasAdmin } from "./CategoriasAdmin";
 import { ClientesTab } from "./ClientesTab";
@@ -256,7 +256,11 @@ export function Painel() {
       {tab === "banners" && <BannersTab products={products} onExpired={expired} />}
       {tab === "estoque" && (
         <EstoqueView
-          products={(products ?? []).map((product) => ({ key: product.sku, name: product.name, group: categoryNames(categories ?? []).get(product.category) ?? "Sem departamento" }))}
+          products={(products ?? []).flatMap((product) => {
+            const group = categoryNames(categories ?? []).get(product.category) ?? "Sem departamento";
+            // Estoque por opção: uma linha por opção, cada uma com o seu saldo.
+            return stockKeysOf(product).map(({ key, option }) => ({ key, name: option ? `${product.name} — ${option}` : product.name, group }));
+          })}
           adapter={STOCK}
           onExpired={expired}
         />

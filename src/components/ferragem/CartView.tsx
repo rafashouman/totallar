@@ -8,7 +8,7 @@ import { loadCart, sendFerragemOrder } from "@/app/actions/ferragemPedidos";
 import { AddressFields } from "./AddressFields";
 import { accountHint } from "./account-hint";
 import {
-  STORE, cartInstallmentLimit, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, stockLimit, storeWhatsApp, validVariant, variantLabel, withVariantPrice,
+  STORE, cartInstallmentLimit, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, pickedStockKey, sameStockAs, stockLimit, stockName, storeWhatsApp, validVariant, variantLabel, withVariantPrice,
   type Product,
 } from "./catalog-data";
 import {
@@ -44,7 +44,7 @@ export function CartView() {
     const product = catalog?.get(item.slug);
     const picks = product && validVariant(product, item.variant ?? []);
     // O preço da linha é o da opção escolhida, quando a variação muda o preço.
-    return product && picks ? [{ product: withVariantPrice(product, picks), qty: item.qty, key: lineKey(item), variant: variantLabel(product, picks) }] : [];
+    return product && picks ? [{ product: withVariantPrice(product, picks), picks, qty: item.qty, key: lineKey(item), variant: variantLabel(product, picks) }] : [];
   });
 
   // Preço e disponibilidade de agora. Roda de novo quando entra ou sai um produto.
@@ -66,10 +66,19 @@ export function CartView() {
         const stale = currentItems().filter((item) => { const product = found.get(item.slug); return product && !validVariant(product, item.variant ?? []); });
         if (stale.length) { notes.push(`As opções de ${[...new Set(stale.map((item) => found.get(item.slug)!.name))].join(", ")} mudaram: escolha de novo na página do produto.`); dropLines(stale.map(lineKey)); }
         // Estoque de agora: tira o que ficou indisponível e corta o que passa do saldo.
-        const limits = new Map(result.products.filter((product) => product.stock !== undefined).map((product) => [product.slug, stockLimit(product)]));
-        for (const slug of fitToStock(limits)) {
-          const product = found.get(slug)!;
-          notes.push(limits.get(slug)! < 1 ? `${product.name} ficou indisponível e saiu do carrinho.` : `${product.name}: ajustamos a quantidade ao estoque (${limits.get(slug)}).`);
+        // Com estoque por opção, cada opção tem o seu saldo.
+        const groups = new Map<string, { name: string; limit: number }>();
+        const changed = fitToStock((item) => {
+          const product = found.get(item.slug);
+          const picks = product && product.stock !== undefined && validVariant(product, item.variant ?? []);
+          if (!product || !picks) return undefined;
+          const group = `${product.slug}\u0001${pickedStockKey(product, picks)}`;
+          groups.set(group, { name: stockName(product, picks), limit: stockLimit(product, picks) });
+          return { group, limit: groups.get(group)!.limit };
+        });
+        for (const group of changed) {
+          const { name, limit } = groups.get(group)!;
+          notes.push(limit < 1 ? `${name} ficou indisponível e saiu do carrinho.` : `${name}: ajustamos a quantidade ao estoque (${limit}).`);
         }
         if (notes.length) setChanges((before) => [...new Set([...before, ...notes])]);
       })
@@ -233,7 +242,7 @@ export function CartView() {
 
       <div className={s.cart}>
         <ul className={s.cartList}>
-          {lines.map(({ product, qty, key, variant }) => (
+          {lines.map(({ product, picks, qty, key, variant }) => (
             <li key={key} className={s.cartItem}>
               <div className={s.cartThumb} aria-hidden="true">
                 <ProductArt product={product} />
@@ -250,8 +259,8 @@ export function CartView() {
                     qty={qty}
                     name={variant ? `${product.name} (${variant})` : product.name}
                     removable
-                    max={stockLimit(product) - (unitsOf(items, product.slug) - qty)}
-                    onChange={(next) => setQuantity(key, next, stockLimit(product))}
+                    max={stockLimit(product, picks) - (unitsOf(items, product.slug, sameStockAs(product, picks)) - qty)}
+                    onChange={(next) => setQuantity(key, next, stockLimit(product, picks), sameStockAs(product, picks))}
                   />
                   <strong>{money(product.cashPrice * qty)}</strong>
                 </div>

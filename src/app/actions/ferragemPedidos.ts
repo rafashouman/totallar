@@ -6,7 +6,7 @@ import { currentCustomer } from "@/lib/customer-auth";
 import { quoteDelivery } from "@/lib/delivery-settings";
 import { newCode, openRetention, orders } from "@/lib/orders";
 import {
-  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, isUnavailable, mapsLink, orderMessage, readPlan, storeWhatsApp, validVariant, variantLabel, withVariantPrice,
+  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, mapsLink, orderMessage, pickedStockKey, readPlan, stockName, storeWhatsApp, validVariant, variantLabel, variantStock, withVariantPrice,
   type Delivery, type Product,
 } from "@/components/ferragem/catalog-data";
 import { forCart } from "@/components/ferragem/suggestions";
@@ -70,7 +70,7 @@ export async function sendFerragemOrder(input: {
 
   // Preço e disponibilidade vêm do catálogo cadastrado pela loja (com o arquivo do código como plano B).
   const catalog = await getCatalog();
-  const lines: { product: Product; qty: number; variant: string }[] = [];
+  const lines: { product: Product; qty: number; variant: string; stockKey: string; stockName: string; stock: number | undefined }[] = [];
   for (const item of input.items as { slug?: unknown; qty?: unknown; variant?: unknown }[]) {
     const product = typeof item?.slug === "string" ? catalog.find((entry) => entry.slug === item.slug) : undefined;
     const qty = Number(item?.qty);
@@ -80,22 +80,28 @@ export async function sendFerragemOrder(input: {
     const picks = validVariant(product, item.variant ?? []);
     if (!picks) return { ok: false, error: `As opções de ${product.name} mudaram. Tire do carrinho e escolha de novo.` };
     // Preço da opção escolhida (quando a variação muda o preço), sempre o do catálogo, nunca o do navegador.
-    lines.push({ product: withVariantPrice(product, picks), qty, variant: variantLabel(product, picks) });
+    lines.push({
+      product: withVariantPrice(product, picks), qty, variant: variantLabel(product, picks),
+      // Estoque por opção: a linha usa o saldo da opção escolhida.
+      stockKey: pickedStockKey(product, picks), stockName: stockName(product, picks), stock: variantStock(product, picks),
+    });
   }
 
   // Estoque de agora, sem cache: o carrinho nunca passa do saldo. Sem resposta do banco, vale o da loja (cache curto).
-  const units = new Map<string, { product: Product; qty: number }>();
-  for (const { product, qty } of lines) units.set(product.sku, { product, qty: (units.get(product.sku)?.qty ?? 0) + qty });
+  const units = new Map<string, { name: string; cached: number | undefined; qty: number }>();
+  for (const { qty, stockKey, stockName: name, stock } of lines) {
+    units.set(stockKey, { name, cached: stock, qty: (units.get(stockKey)?.qty ?? 0) + qty });
+  }
   const fresh = await currentStock([...units.keys()]).catch(() => null);
-  for (const [sku, { product, qty }] of units) {
+  for (const [key, { name, cached, qty }] of units) {
     // Todo produto é controlado: sem saldo lançado vale 0. Só sem resposta do estoque (nem agora nem no cache) o pedido segue.
-    const stock = fresh ? (fresh[sku] ?? 0) : product.stock;
+    const stock = fresh ? (fresh[key] ?? 0) : cached;
     if (stock === undefined) continue;
-    if (stock <= 0 || isUnavailable(product)) {
-      return { ok: false, error: `${product.name} ficou indisponível. Tire do carrinho ou fale com a loja pelo WhatsApp.` };
+    if (stock <= 0) {
+      return { ok: false, error: `${name} ficou indisponível. Tire do carrinho ou fale com a loja pelo WhatsApp.` };
     }
     if (qty > stock) {
-      return { ok: false, error: `Temos só ${stock} ${stock === 1 ? "unidade" : "unidades"} de ${product.name} em estoque. Ajuste a quantidade no carrinho.` };
+      return { ok: false, error: `Temos só ${stock} ${stock === 1 ? "unidade" : "unidades"} de ${name} em estoque. Ajuste a quantidade no carrinho.` };
     }
   }
 
@@ -141,7 +147,7 @@ export async function sendFerragemOrder(input: {
           origin: "site",
           ...(customer ? { customerId: customer._id } : {}),
           // A opção escolhida vai no nome do item: aparece igual no painel, no PDF e nas vendas.
-          items: lines.map(({ product, qty, variant }) => ({
+          items: lines.map(({ product, qty, variant, stockKey }) => ({
             slug: product.slug,
             sku: product.sku,
             name: (variant ? `${product.name} (${variant})` : product.name).slice(0, 120),
@@ -149,6 +155,8 @@ export async function sendFerragemOrder(input: {
             cashPrice: product.cashPrice,
             cardPrice: product.cardPrice,
             heavy: Boolean(product.heavy),
+            // Baixa no saldo da opção quando o estoque é por opção.
+            ...(stockKey !== product.sku ? { stockKey } : {}),
           })),
           customer: { name: delivery.name, phone: delivery.phone, email: customer?.email ?? "" },
           mode: delivery.mode as "entrega" | "retirada",

@@ -10,7 +10,8 @@ export const paymentLabel: Record<PaymentMethod | "nao-informado", string> = {
 /** Só o crédito usa o preço do cartão; a loja pode ajustar o valor recebido ao fechar. */
 export const usesCardPrice = (method: PaymentMethod) => method === "credito";
 
-export type OrderItem = { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice: number; heavy: boolean };
+/** `stockKey`: saldo de onde o pedido dá baixa, quando o estoque do produto é por opção. Sem ele, vale o código. */
+export type OrderItem = { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice: number; heavy: boolean; stockKey?: string };
 export type OrderAddress = {
   cep: string; street: string; number: string; district: string; city: string; reference: string;
   coords: { lat: number; lng: number } | null; map: string | null;
@@ -113,7 +114,8 @@ export function parseDraft(raw: unknown): { draft: OrderDraft | null; error: str
     const cardPrice = cents(i.cardPrice);
     if (!name || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return fail(`Confira a quantidade de ${name || "um dos produtos"}.`);
     if (cashPrice === null || cardPrice === null) return fail(`Confira o preço de ${name}.`);
-    items.push({ slug: text(i.slug, 80), sku: text(i.sku, 20), name, qty, cashPrice, cardPrice, heavy: Boolean(i.heavy) });
+    const stockKey = typeof i.stockKey === "string" && /^[A-Z0-9]{1,11}\.[a-z0-9-]{1,40}$/.test(i.stockKey) ? i.stockKey : "";
+    items.push({ slug: text(i.slug, 80), sku: text(i.sku, 20), name, qty, cashPrice, cardPrice, heavy: Boolean(i.heavy), ...(stockKey ? { stockKey } : {}) });
   }
   const freight = cents(r.freight);
   const discount = cents(r.discount);
