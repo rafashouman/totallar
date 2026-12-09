@@ -4,11 +4,10 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { deleteFerragemProduct, saveFerragemProduct, setFerragemProductActive } from "@/app/actions/ferragemProdutos";
 import g from "@/components/gestao/gestao.module.css";
-import s from "./ferragem.module.css";
-import { STORE, categoryNames, departments, directPlaces, discountPercent, installmentText, installmentsFor, money, productPath, subcategoriesOf, type Category } from "./catalog-data";
+import { STORE, categoryNames, directPlaces, discountPercent, installmentText, installmentsFor, money, productPath, type Category } from "./catalog-data";
 import { download, normalize } from "./panel-utils";
 import { PhotoManager } from "./PhotoManager";
-import { MoreCategoriesPicker, TogetherPicker, VariationsPicker } from "./ProductPickers";
+import { CategoriesField, TogetherPicker, VariationsPicker } from "./ProductPickers";
 import { ProductImport } from "./ProductImport";
 import { exportCsv } from "./product-csv";
 import { LIMITS, fromInput, parseMoney, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
@@ -52,7 +51,6 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
   const list = products ?? [];
   const categories = loadedCategories ?? [];
   const categoryName = categoryNames(categories);
-  const tops = departments(categories);
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   const shown = list.filter((product) => {
     if (filter === "ativos" && !product.active) return false;
@@ -183,7 +181,6 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
 
   const err = (key: keyof ProductInput) => editing?.errors[key] && <span className={g.fieldError}>{editing.errors[key]}</span>;
   const preview = editing ? fromInput({ ...editing.input, slug: editing.input.slug || slugify(editing.input.name) }, categories).product : null;
-  const subs = editing?.input.category ? subcategoriesOf(categories, editing.input.category) : [];
 
   return (
     <section className={g.module} aria-labelledby="gestao-produtos">
@@ -218,20 +215,17 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
               <small>{editing.mode === "editar" ? "O link não muda depois de publicado." : "Gerado pelo nome; pode ajustar antes de salvar."}</small>{err("slug")}
             </label>
             <label>Marca<input value={editing.input.brand} maxLength={LIMITS.brand} onChange={(e) => update("brand", e.target.value)} />{err("brand")}</label>
-            <label>Departamento
-              <select value={editing.input.category} onChange={(e) => { update("category", e.target.value); update("subcategory", ""); }}>
-                <option value="">Escolha…</option>
-                {tops.map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}
-              </select>
-              {tops.length === 0 && <small>Nenhum departamento ainda. <button type="button" className={s.linkButton} onClick={onCategories}>Criar em Categorias</button></small>}
-              {err("category")}
-            </label>
-            <label>Subcategoria (opcional)
-              <select value={editing.input.subcategory} disabled={subs.length === 0} onChange={(e) => update("subcategory", e.target.value)}>
-                <option value="">{subs.length ? "Nenhuma" : "Este departamento não tem subcategorias"}</option>
-                {subs.map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}
-              </select>{err("subcategory")}
-            </label>
+            <div className={g.wide}>
+              <CategoriesField
+                categories={categories}
+                category={editing.input.category}
+                subcategory={editing.input.subcategory}
+                more={editing.input.moreCategories}
+                onChange={(value) => setEditing((current) => current && { ...current, input: { ...current.input, ...value }, errors: { ...current.errors, category: undefined, subcategory: undefined, moreCategories: undefined } })}
+                errors={{ category: err("category"), subcategory: err("subcategory"), moreCategories: err("moreCategories") }}
+                onManage={onCategories}
+              />
+            </div>
             <label>Unidade<input value={editing.input.unit} maxLength={LIMITS.unit} onChange={(e) => update("unit", e.target.value)} placeholder="unidade, kit, rolo, saco" /></label>
             <label>Preço &quot;de&quot; (opcional)<input inputMode="decimal" value={editing.input.listPrice} onChange={(e) => update("listPrice", e.target.value)} placeholder="59,90" />{err("listPrice")}</label>
             <label>À vista (Pix)<input inputMode="decimal" value={editing.input.cashPrice} onChange={(e) => update("cashPrice", e.target.value)} placeholder="44,90" />{err("cashPrice")}</label>
@@ -251,19 +245,16 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
                 <label>Estoque mínimo (opcional)<input inputMode="numeric" maxLength={5} value={stock.min} onChange={(e) => setStock({ ...stock, min: e.target.value.replace(/\D/g, "") })} /></label>
               </>
             )}
-            <div className={g.wide}>
-              <MoreCategoriesPicker categories={categories} category={editing.input.category} subcategory={editing.input.subcategory} value={editing.input.moreCategories} onChange={(value) => update("moreCategories", value)} error={err("moreCategories")} />
-            </div>
+            <label className={g.wide}>Resumo<textarea rows={2} value={editing.input.summary} maxLength={LIMITS.summary} onChange={(e) => update("summary", e.target.value)} />{err("summary")}</label>
+            <label className={g.wide}>Descrição completa (opcional)<textarea rows={4} value={editing.input.description} maxLength={LIMITS.description} onChange={(e) => update("description", e.target.value)} />{err("description")}</label>
+            <label className={g.wide}>Especificações (uma por linha, &quot;Nome: valor&quot;)<textarea rows={4} value={editing.input.specs} onChange={(e) => update("specs", e.target.value)} placeholder={"Peso: 23 g\nCura: 10 min"} />{err("specs")}</label>
+            <label className={g.check}><input type="checkbox" checked={editing.input.heavy} onChange={(e) => update("heavy", e.target.checked)} />Produto pesado ou volumoso (cobra o frete da entrega)</label>
             <div className={g.wide}>
               <VariationsPicker types={variations ?? []} value={editing.input.variations} onChange={(value) => update("variations", value)} onManage={onVariations} error={err("variations")} />
             </div>
             <div className={g.wide}>
               <TogetherPicker products={list} self={editing.input.slug || slugify(editing.input.name)} value={editing.input.together} onChange={(value) => update("together", value)} error={err("together")} />
             </div>
-            <label className={g.wide}>Resumo<textarea rows={2} value={editing.input.summary} maxLength={LIMITS.summary} onChange={(e) => update("summary", e.target.value)} />{err("summary")}</label>
-            <label className={g.wide}>Descrição completa (opcional)<textarea rows={4} value={editing.input.description} maxLength={LIMITS.description} onChange={(e) => update("description", e.target.value)} />{err("description")}</label>
-            <label className={g.wide}>Especificações (uma por linha, &quot;Nome: valor&quot;)<textarea rows={4} value={editing.input.specs} onChange={(e) => update("specs", e.target.value)} placeholder={"Peso: 23 g\nCura: 10 min"} />{err("specs")}</label>
-            <label className={g.check}><input type="checkbox" checked={editing.input.heavy} onChange={(e) => update("heavy", e.target.checked)} />Produto pesado ou volumoso (cobra o frete da entrega)</label>
           </div>
           {preview && <p className={g.sub}>Na loja: <b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice, preview.installments)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
           <div className={g.formActions}>

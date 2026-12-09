@@ -120,3 +120,8 @@
 .pickResults small { opacity: 0.65; margin-left: 6px; }
 .iconPreview { display: inline-grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--g-line); border-radius: 8px; overflow: hidden; }
 .iconPreview img { width: 40px; height: 40px; object-fit: contain; }
+.categoryRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px 14px; align-items: end; }
+.categoryRow > button { min-height: 44px; }
+.picker select { font: inherit; font-weight: 400; font-size: 15px; padding: 8px 10px; border: 1px solid var(--g-line); border-radius: 6px; background: var(--bg-2); color: inherit; min-height: 44px; }
+.addRow select { flex: 1 1 220px; }
+@media (max-width: 760px) { .categoryRow { grid-template-columns: minmax(0, 1fr); } }

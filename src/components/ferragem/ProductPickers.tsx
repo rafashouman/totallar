@@ -8,37 +8,64 @@ import { normalize } from "./panel-utils";
 import { LIMITS, type AdminProduct } from "./product-form";
 import type { VariationType } from "./variation-form";
 
-/** Outras categorias do produto: departamentos e subcategorias, fora a principal (que vale para o Google e os relatórios). */
-export function MoreCategoriesPicker({ categories, category, subcategory, value, onChange, error }: {
+/**
+ * Categorias do produto num lugar só: uma linha por categoria, cada uma com departamento e subcategoria.
+ * A primeira linha é a principal (link de navegação, Google e relatórios); as outras fazem o produto aparecer nelas também.
+ * Linha nova ainda sem departamento fica como "" na lista e é descartada ao salvar.
+ */
+export function CategoriesField({ categories, category, subcategory, more, onChange, errors, onManage }: {
   categories: readonly Category[];
   category: string;
   subcategory: string;
-  value: readonly string[];
-  onChange: (value: string[]) => void;
-  error?: React.ReactNode;
+  more: readonly string[];
+  onChange: (value: { category: string; subcategory: string; moreCategories: string[] }) => void;
+  errors: { category?: React.ReactNode; subcategory?: React.ReactNode; moreCategories?: React.ReactNode };
+  onManage: () => void;
 }) {
-  const primary = new Set([category, subcategory].filter(Boolean));
-  const toggle = (slug: string) => onChange(value.includes(slug) ? value.filter((item) => item !== slug) : [...value, slug]);
-  const chip = (item: Category) => {
-    const main = primary.has(item.slug);
-    return (
-      <button key={item.slug} type="button" className={g.chipToggle} aria-pressed={main || value.includes(item.slug)} disabled={main} onClick={() => toggle(item.slug)} title={main ? "Categoria principal" : undefined}>
-        {item.name}{main ? " (principal)" : ""}
-      </button>
-    );
+  const id = useId();
+  const tops = departments(categories);
+  // Linha extra: o slug guardado é o da subcategoria, se houver, senão o do departamento.
+  const split = (slug: string) => {
+    const found = categories.find((item) => item.slug === slug);
+    return found?.parent ? { dept: found.parent, sub: found.slug } : { dept: slug, sub: "" };
   };
+  const rows = [{ dept: category, sub: subcategory }, ...more.map(split)];
+  const emit = (next: { dept: string; sub: string }[]) =>
+    onChange({ category: next[0].dept, subcategory: next[0].sub, moreCategories: next.slice(1).map((row) => row.sub || row.dept) });
+  const setRow = (index: number, row: { dept: string; sub: string }) => emit(rows.map((item, at) => (at === index ? row : item)));
+  const full = rows.length - 1 >= LIMITS.moreCategories;
+
   return (
     <fieldset className={g.picker}>
-      <legend>Outras categorias (opcional)</legend>
-      <small>O produto aparece também nestas categorias. A principal (departamento e subcategoria acima) é a usada no link de navegação e no Google.</small>
-      {departments(categories).map((top) => (
-        <div key={top.slug} className={g.chips}>
-          {chip(top)}
-          {subcategoriesOf(categories, top.slug).map(chip)}
-        </div>
-      ))}
-      {value.length > 0 && <small>{value.length} {value.length === 1 ? "categoria a mais" : "categorias a mais"} (até {LIMITS.moreCategories}).</small>}
-      {error}
+      <legend>Categorias</legend>
+      {rows.map((row, index) => {
+        const subs = row.dept ? subcategoriesOf(categories, row.dept) : [];
+        return (
+          <div key={index} className={g.categoryRow}>
+            <label htmlFor={`${id}-d${index}`}>{index === 0 ? "Departamento (principal)" : "Departamento"}
+              <select id={`${id}-d${index}`} value={row.dept} onChange={(e) => setRow(index, { dept: e.target.value, sub: "" })}>
+                <option value="">Escolha…</option>
+                {tops.map((top) => <option key={top.slug} value={top.slug}>{top.name}</option>)}
+              </select>
+            </label>
+            <label htmlFor={`${id}-s${index}`}>Subcategoria (opcional)
+              <select id={`${id}-s${index}`} value={row.sub} disabled={subs.length === 0} onChange={(e) => setRow(index, { ...row, sub: e.target.value })}>
+                <option value="">{!row.dept ? "Escolha o departamento" : subs.length ? "Nenhuma" : "Sem subcategorias"}</option>
+                {subs.map((sub) => <option key={sub.slug} value={sub.slug}>{sub.name}</option>)}
+              </select>
+            </label>
+            {index > 0 ? (
+              <button type="button" className={g.ghost} onClick={() => emit(rows.filter((_, at) => at !== index))} aria-label={`Tirar categoria ${index + 1}`}>Tirar</button>
+            ) : <span />}
+          </div>
+        );
+      })}
+      {tops.length === 0 && <small>Nenhum departamento ainda. <button type="button" className={g.ghost} style={{ padding: "2px 8px" }} onClick={onManage}>Criar em Categorias</button></small>}
+      <div className={g.addRow}>
+        <button type="button" className={g.ghost} disabled={full || !category} onClick={() => emit([...rows, { dept: "", sub: "" }])}>+ Outra categoria</button>
+      </div>
+      <small>O produto aparece em todas. A primeira é a principal: é a usada no caminho da página e no Google.</small>
+      {errors.category}{errors.subcategory}{errors.moreCategories}
     </fieldset>
   );
 }
@@ -95,8 +122,8 @@ export function TogetherPicker({ products, self, value, onChange, error }: {
 }
 
 /**
- * Variações do produto: marca os tipos cadastrados na aba Variações e as opções que este produto tem.
- * Uma variação que saiu do cadastro continua aparecendo aqui até ser desmarcada.
+ * Variações do produto: escolhe no menu um tipo cadastrado na aba Variações e marca as opções que este produto tem.
+ * Uma variação que saiu do cadastro continua aqui até ser tirada.
  */
 export function VariationsPicker({ types, value, onChange, onManage, error }: {
   types: readonly VariationType[];
@@ -105,52 +132,55 @@ export function VariationsPicker({ types, value, onChange, onManage, error }: {
   onManage: () => void;
   error?: React.ReactNode;
 }) {
-  const used = new Map(value.map((variation) => [variation.name, variation.options]));
-  const rows = [
-    ...types.map((type) => ({ name: type.name, options: [...type.options, ...(used.get(type.name) ?? []).filter((option) => !type.options.includes(option))] })),
-    ...value.filter((variation) => !types.some((type) => type.name === variation.name)),
-  ];
-  // Mantém a ordem da aba Variações e, dentro de cada uma, a ordem das opções de lá.
-  const emit = (next: Map<string, string[]>) =>
-    onChange(rows.flatMap((row) => (next.has(row.name) ? [{ name: row.name, options: row.options.filter((option) => next.get(row.name)!.includes(option)) }] : [])));
-  const toggleType = (name: string) => {
-    const next = new Map(used);
-    if (next.has(name)) next.delete(name); else next.set(name, []);
-    emit(next);
+  const id = useId();
+  const byName = new Map(types.map((type) => [type.name, type]));
+  // Opções na ordem da aba Variações; opção que saiu de lá mas o produto ainda tem vem no fim.
+  const optionsOf = (variation: Variation) => {
+    const type = byName.get(variation.name);
+    return type ? [...type.options, ...variation.options.filter((option) => !type.options.includes(option))] : variation.options;
   };
-  const toggleOption = (name: string, option: string) => {
-    const next = new Map(used);
-    const options = next.get(name) ?? [];
-    next.set(name, options.includes(option) ? options.filter((item) => item !== option) : [...options, option]);
-    emit(next);
+  const available = types.filter((type) => !value.some((variation) => variation.name === type.name));
+  const full = value.length >= LIMITS.variations;
+  const toggle = (index: number, option: string) => {
+    const variation = value[index];
+    const chosen = variation.options.includes(option) ? variation.options.filter((item) => item !== option) : [...variation.options, option];
+    const ordered = optionsOf({ ...variation, options: chosen }).filter((item) => chosen.includes(item));
+    onChange(value.map((item, at) => (at === index ? { ...item, options: ordered } : item)));
   };
   return (
     <fieldset className={g.picker}>
       <legend>Variações (opcional)</legend>
-      <small>
-        O cliente escolhe uma opção de cada variação marcada antes de pôr no carrinho. Preço e estoque continuam os do produto.{" "}
-        <button type="button" className={g.ghost} style={{ padding: "2px 8px" }} onClick={onManage}>Criar ou editar variações</button>
-      </small>
-      {rows.length === 0 && <small>Nenhuma variação cadastrada.</small>}
-      {rows.map((row) => {
-        const on = used.has(row.name);
-        const chosen = used.get(row.name) ?? [];
+      <div className={g.addRow}>
+        <label htmlFor={`${id}-tipo`} className={g.srOnly}>Adicionar variação</label>
+        <select
+          id={`${id}-tipo`}
+          value=""
+          disabled={full || available.length === 0}
+          onChange={(e) => { const type = byName.get(e.target.value); if (type) onChange([...value, { name: type.name, options: [] }]); }}
+        >
+          <option value="">{full ? `Limite de ${LIMITS.variations} variações` : available.length ? "Adicionar variação…" : "Todas as variações já estão no produto"}</option>
+          {available.map((type) => <option key={type.slug} value={type.name}>{type.name}</option>)}
+        </select>
+        <button type="button" className={g.ghost} onClick={onManage}>Criar ou editar variações</button>
+      </div>
+      {value.map((variation, index) => {
+        const options = optionsOf(variation);
         return (
-          <div key={row.name} className={g.pickGroup}>
+          <div key={variation.name} className={g.pickGroup}>
             <div className={g.chips}>
-              <button type="button" className={g.chipToggle} aria-pressed={on} onClick={() => toggleType(row.name)}>{on ? "✓ " : ""}{row.name}</button>
-              {on && <small style={{ alignSelf: "center" }}>{chosen.length ? `${chosen.length} de ${row.options.length} opções` : "Marque as opções que este produto tem"}</small>}
+              <b style={{ alignSelf: "center" }}>{variation.name}</b>
+              <small style={{ alignSelf: "center" }}>{variation.options.length ? `${variation.options.length} de ${options.length} opções` : "Marque as opções que este produto tem"}</small>
+              <button type="button" className={g.ghost} style={{ padding: "2px 8px" }} onClick={() => onChange(value.filter((_, at) => at !== index))}>Tirar</button>
             </div>
-            {on && (
-              <div className={g.chips} role="group" aria-label={`Opções de ${row.name}`}>
-                {row.options.map((option) => (
-                  <button key={option} type="button" className={g.chipToggle} aria-pressed={chosen.includes(option)} onClick={() => toggleOption(row.name, option)}>{option}</button>
-                ))}
-              </div>
-            )}
+            <div className={g.chips} role="group" aria-label={`Opções de ${variation.name}`}>
+              {options.map((option) => (
+                <button key={option} type="button" className={g.chipToggle} aria-pressed={variation.options.includes(option)} onClick={() => toggle(index, option)}>{option}</button>
+              ))}
+            </div>
           </div>
         );
       })}
+      <small>O cliente escolhe uma opção de cada variação antes de pôr no carrinho. Preço e estoque continuam os do produto. Variação sem opção marcada não é salva.</small>
       {error}
     </fieldset>
   );
