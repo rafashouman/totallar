@@ -5,13 +5,16 @@ import { CSV_CHUNK, buildRows, type CsvRow } from "@/components/ferragem/product
 import { fromInput, type AdminProduct, type FieldErrors, type ProductInput } from "@/components/ferragem/product-form";
 import { hasSession } from "@/lib/ferragem-auth";
 import { listAdminCategories } from "@/lib/ferragem-categories";
-import { CATALOG_TAG, deleteAdminProduct, listAdminProducts, refreshStoreStock, saveAdminProduct, setAdminProductActive } from "@/lib/ferragem-catalog";
+import { CATALOG_TAG, deleteAdminProduct, ensureStockRecords, listAdminProducts, refreshStoreStock, saveAdminProduct, setAdminProductActive } from "@/lib/ferragem-catalog";
 import { setStockLevel } from "@/lib/gestao-stock";
 import { STOCK_BASE } from "@/lib/orders";
 
 export async function listFerragemProducts(): Promise<AdminProduct[] | null> {
   if (!(await hasSession())) return null;
-  return listAdminProducts();
+  const products = await listAdminProducts();
+  // Todo produto é controlado pelo Estoque: quem ainda não tinha ganha saldo 0 aqui.
+  await ensureStockRecords(products.map((product) => product.sku));
+  return products;
 }
 
 export type ProductSaveResult =
@@ -29,8 +32,9 @@ export async function saveFerragemProduct(input: ProductInput, isNew: boolean, s
   if (result === "slug-em-uso") return { ok: false, reason: "erro", errors: { slug: "Já existe um produto com esse link." } };
   if (result === "sku-em-uso") return { ok: false, reason: "erro", errors: { sku: "Já existe um produto com esse código." } };
   if (result === "sumiu") return { ok: false, reason: "sumiu" };
-  if (isNew && stock) {
-    await setStockLevel(STOCK_BASE, product.sku, whole(stock.qty), whole(stock.min), "Estoque inicial");
+  if (isNew) {
+    // Sem estoque inicial informado, começa com 0: fica indisponível até a entrada no Estoque.
+    await setStockLevel(STOCK_BASE, product.sku, whole(stock?.qty) ?? 0, whole(stock?.min) ?? 0, "Estoque inicial");
     refreshStoreStock();
   }
   updateTag(CATALOG_TAG);
@@ -72,7 +76,10 @@ export async function importFerragemProducts(rows: CsvRow[]): Promise<ImportResu
       result.failed.push({ line: item.line, sku: item.sku, text: saved === "slug-em-uso" ? "já existe produto com esse nome" : "o cadastro mudou durante a importação" });
       continue;
     }
-    if (item.stock !== undefined || item.minStock !== undefined) await setStockLevel(STOCK_BASE, item.product.sku, item.stock, item.minStock, "Importação por arquivo");
+    // Produto novo sem a coluna de estoque começa com 0; existente sem a coluna mantém o saldo.
+    const qty = item.stock ?? (item.isNew ? 0 : undefined);
+    const min = item.minStock ?? (item.isNew ? 0 : undefined);
+    if (qty !== undefined || min !== undefined) await setStockLevel(STOCK_BASE, item.product.sku, qty, min, "Importação por arquivo");
     if (item.isNew) result.created += 1; else result.updated += 1;
   }
   updateTag(CATALOG_TAG);

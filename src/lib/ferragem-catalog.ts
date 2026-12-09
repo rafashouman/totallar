@@ -47,17 +47,36 @@ export const currentStock = (skus: readonly string[]) => stockBySku(skus);
 /** A loja volta a ler o estoque. Chame depois de qualquer entrada, saída ou baixa de pedido. */
 export const refreshStoreStock = () => revalidateTag(STOCK_TAG, { expire: 0 });
 
-/** Sem banco de estoque, a loja segue sem limite (como antes do controle). */
-async function storeStock(): Promise<Record<string, number>> {
+/** `null` quando o estoque não respondeu: aí a loja não marca nada como indisponível (o pedido ainda confere no servidor). */
+async function storeStock(): Promise<Record<string, number> | null> {
   try {
     return await readStockMap();
   } catch {
-    return {};
+    return null;
   }
 }
 
-const withStock = <T extends Product>(product: T, stock: Record<string, number>): T =>
-  product.sku in stock ? { ...product, stock: stock[product.sku] } : product;
+/** Todo produto tem estoque controlado: sem saldo lançado, vale 0 (indisponível até a loja dar entrada). */
+const withStock = <T extends Product>(product: T, stock: Record<string, number> | null): T =>
+  stock ? { ...product, stock: stock[product.sku] ?? 0 } : product;
+
+/**
+ * Cria o controle de estoque (saldo 0) dos produtos que ainda não têm. Pode repetir: só grava o que falta.
+ * Assim o painel de Estoque mostra todos os produtos, e nenhum fica "sem controle".
+ */
+export async function ensureStockRecords(skus: readonly string[]) {
+  if (!skus.length) return;
+  const levels = await stockLevels();
+  const known = new Set((await levels.find({ _id: { $in: [...skus] } }, { projection: { _id: 1 } }).toArray()).map((doc) => doc._id));
+  const missing = [...new Set(skus)].filter((sku) => !known.has(sku));
+  if (!missing.length) return;
+  const now = new Date();
+  await (await getDb()).collection<{ _id: string; qty: number; min: number; updatedAt: Date }>(`${STOCK_BASE}_estoque`).bulkWrite(
+    missing.map((sku) => ({ updateOne: { filter: { _id: sku }, update: { $setOnInsert: { qty: 0, min: 0, updatedAt: now } }, upsert: true } })),
+    { ordered: false },
+  );
+  refreshStoreStock();
+}
 
 // Cada item do cache do Next cabe em 2 MB: a lista vai sem ficha técnica e textos longos; a página do produto lê o dela.
 // Erro de banco não entra no cache: a função lança e quem chama usa o plano B.

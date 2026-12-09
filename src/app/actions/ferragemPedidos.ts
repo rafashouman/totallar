@@ -87,8 +87,9 @@ export async function sendFerragemOrder(input: {
   for (const { product, qty } of lines) units.set(product.sku, { product, qty: (units.get(product.sku)?.qty ?? 0) + qty });
   const fresh = await currentStock([...units.keys()]).catch(() => null);
   for (const [sku, { product, qty }] of units) {
-    const stock = fresh ? fresh[sku] : product.stock;
-    if (stock === undefined) continue; // sem controle de estoque
+    // Todo produto é controlado: sem saldo lançado vale 0. Só sem resposta do estoque (nem agora nem no cache) o pedido segue.
+    const stock = fresh ? (fresh[sku] ?? 0) : product.stock;
+    if (stock === undefined) continue;
     if (stock <= 0 || isUnavailable(product)) {
       return { ok: false, error: `${product.name} ficou indisponível. Tire do carrinho ou fale com a loja pelo WhatsApp.` };
     }

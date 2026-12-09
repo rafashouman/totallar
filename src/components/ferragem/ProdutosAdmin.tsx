@@ -241,7 +241,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
             <label>Código de barras (opcional)<input inputMode="numeric" maxLength={14} value={editing.input.barcode} onChange={(e) => update("barcode", e.target.value)} />{err("barcode")}</label>
             {editing.mode === "novo" && (
               <>
-                <label>Estoque inicial (opcional)<input inputMode="numeric" maxLength={5} value={stock.qty} onChange={(e) => setStock({ ...stock, qty: e.target.value.replace(/\D/g, "") })} /></label>
+                <label>Estoque inicial<input inputMode="numeric" maxLength={5} value={stock.qty} placeholder="0" onChange={(e) => setStock({ ...stock, qty: e.target.value.replace(/\D/g, "") })} /><small>Vazio ou 0: o produto aparece como indisponível até a entrada no Estoque.</small></label>
                 <label>Estoque mínimo (opcional)<input inputMode="numeric" maxLength={5} value={stock.min} onChange={(e) => setStock({ ...stock, min: e.target.value.replace(/\D/g, "") })} /></label>
               </>
             )}

@@ -214,8 +214,9 @@ export type Product = {
   /** Variações que o cliente escolhe antes de pôr no carrinho (Tensão: 110 V, 220 V…). */
   variations?: Variation[];
   /**
-   * Saldo em estoque, quando a loja controla o estoque do produto. Sem o campo, não há controle:
-   * o produto fica disponível sem limite. Vem do estoque na leitura; não é gravado no produto.
+   * Saldo em estoque. Todo produto é controlado pelo Estoque do painel: sem saldo lançado, vale 0.
+   * Vem do estoque na leitura (não é gravado no produto). Só falta quando o estoque não respondeu:
+   * aí a loja não limita e o servidor confere o pedido.
    */
   stock?: number;
 };
@@ -231,7 +232,7 @@ export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, li
 
 // ---------- estoque na loja ----------
 
-/** Produto com controle de estoque e saldo zerado: aparece como indisponível, sem preço. */
+/** Produto com saldo zerado: aparece como indisponível, sem preço. */
 export const isUnavailable = (product: Pick<Product, "stock">) => product.stock !== undefined && product.stock <= 0;
 
 /** Quanto do produto cabe no carrinho ao todo (somando todas as variações). */
