@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useId, useState } from "react";
-import { discountPercent, type Category, type Product } from "./catalog-data";
+import { directPlaces, discountPercent, isUnavailable, type Category, type Product } from "./catalog-data";
 import { ProductCard } from "./ProductCard";
 import { setSearch, setSubFilter, useSearch, useSubFilter } from "./search-store";
 import s from "./ferragem.module.css";
@@ -37,12 +37,14 @@ export function CatalogBrowser({ products, scopeLabel, searchable = false, subca
   const terms = normalize(deferred).split(/\s+/).filter(Boolean);
   const list = products
     .filter((product) => {
-      if (sub && product.subcategory !== sub.slug) return false;
-      if (onlyDeals && discountPercent(product) === 0) return false;
+      if (sub && !directPlaces(product).includes(sub.slug)) return false;
+      if (onlyDeals && (discountPercent(product) === 0 || isUnavailable(product))) return false;
       const haystack = normalize(`${product.name} ${product.brand} ${product.sku} ${product.summary}`);
       return terms.every((term) => haystack.includes(term));
     })
     .sort((a, b) => {
+      // Indisponível não tem preço na tela: vai para o fim quando a ordem é por preço ou desconto.
+      if (sort !== "relevancia" && isUnavailable(a) !== isUnavailable(b)) return isUnavailable(a) ? 1 : -1;
       if (sort === "menor-preco") return a.cashPrice - b.cashPrice;
       if (sort === "maior-desconto") return discountPercent(b) - discountPercent(a);
       return 0;

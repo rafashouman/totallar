@@ -7,7 +7,7 @@ import {
   totalsOf, usesCardPrice, type CustomerOrder, type OrderAddress, type OrderDraft, type OrderItem, type OrderOrigin, type PanelOrder, type PaymentMethod, type Sale, type SaleItem,
 } from "@/components/ferragem/order-model";
 import { ORDER_STATUSES, isOpen, type OrderMode, type OrderStatus } from "@/components/ferragem/order-status";
-import { saleDetails } from "@/lib/ferragem-catalog";
+import { STOCK_BASE, refreshStoreStock, saleDetails } from "@/lib/ferragem-catalog";
 import { applyOrderToStock } from "@/lib/gestao-stock";
 import { getDb } from "@/lib/mongodb";
 
@@ -16,7 +16,7 @@ import { getDb } from "@/lib/mongodb";
  * Pedido fechado (entregue/retirado) vira uma venda com a própria cópia dos valores. Reabrir estorna a venda e devolve o estoque.
  * Pedido em aberto ou cancelado é apagado pelo banco depois de STORE.retentionDays; o fechado fica SALE_RETENTION_DAYS.
  */
-export const STOCK_BASE = "ferragem";
+export { STOCK_BASE };
 const DAY_MS = 86_400_000;
 const SALE_RETENTION_DAYS = 5 * 365;
 const SHARE_MS = 30 * DAY_MS;
@@ -182,6 +182,7 @@ async function syncClosing(_id: ObjectId) {
   const claimed = await collection.findOneAndUpdate({ _id, status: doc.status, stockApplied: sold ? { $ne: true } : true }, { $set: { stockApplied: sold } });
   if (claimed) {
     await applyOrderToStock(STOCK_BASE, claimed.items.map((item) => ({ key: String(item.sku ?? ""), qty: item.qty })), sold ? -1 : 1, `Pedido ${claimed.code}${sold ? "" : " (estorno)"}`);
+    refreshStoreStock();
   }
 
   if (sold) {

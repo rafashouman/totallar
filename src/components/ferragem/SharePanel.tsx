@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { Check, Copy, Mail, Share2 } from "lucide-react";
-import { STORE, money, installmentLabel, productPath, shareMessage, type Product } from "./catalog-data";
+import { STORE, money, installmentLabel, isUnavailable, productPath, shareMessage, type Product } from "./catalog-data";
 import { useOrigin } from "./domain-store";
 import s from "./ferragem.module.css";
 
@@ -38,7 +38,8 @@ export function SharePanel({ product, imagePath }: { product: Product; imagePath
   const url = `${origin}${productPath(product)}`;
   const text = shareMessage(product, url);
   const plain = text.replace(/\*/g, "");
-  const shortText = `${product.name} — ${money(product.cashPrice)} à vista`;
+  const unavailable = isUnavailable(product);
+  const shortText = unavailable ? product.name : `${product.name} — ${money(product.cashPrice)} à vista`;
 
   const channels: { label: string; href: string; brand?: Brand; className: string }[] = [
     { label: "WhatsApp", brand: "whatsapp", className: s.shareWa, href: `https://wa.me/?text=${encodeURIComponent(text)}` },
@@ -111,7 +112,7 @@ export function SharePanel({ product, imagePath }: { product: Product; imagePath
           <img src={imagePath} alt="" width={1200} height={630} className={s.bubbleImage} loading="lazy" />
           <div className={s.bubbleBody}>
             <strong>{product.name} | {STORE.name}</strong>
-            <span>{money(product.cashPrice)} à vista ou {installmentLabel(product)}</span>
+            <span>{unavailable ? "Indisponível no momento: consulte a loja." : `${money(product.cashPrice)} à vista ou ${installmentLabel(product)}`}</span>
             <span className={s.bubbleDomain}>{STORE.domain.replace(/^www\./, "")}</span>
           </div>
         </div>

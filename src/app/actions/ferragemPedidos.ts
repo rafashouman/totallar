@@ -1,12 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
-import { getCatalog } from "@/lib/ferragem-catalog";
+import { currentStock, getCatalog } from "@/lib/ferragem-catalog";
 import { currentCustomer } from "@/lib/customer-auth";
 import { quoteDelivery } from "@/lib/delivery-settings";
 import { newCode, openRetention, orders } from "@/lib/orders";
 import {
-  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, mapsLink, orderMessage, readPlan, storeWhatsApp, type Delivery, type Product,
+  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, isUnavailable, mapsLink, orderMessage, readPlan, storeWhatsApp, validVariant, variantLabel,
+  type Delivery, type Product,
 } from "@/components/ferragem/catalog-data";
 import { forCart } from "@/components/ferragem/suggestions";
 
@@ -69,14 +70,31 @@ export async function sendFerragemOrder(input: {
 
   // Preço e disponibilidade vêm do catálogo cadastrado pela loja (com o arquivo do código como plano B).
   const catalog = await getCatalog();
-  const lines: { product: Product; qty: number }[] = [];
-  for (const item of input.items as { slug?: unknown; qty?: unknown }[]) {
+  const lines: { product: Product; qty: number; variant: string }[] = [];
+  for (const item of input.items as { slug?: unknown; qty?: unknown; variant?: unknown }[]) {
     const product = typeof item?.slug === "string" ? catalog.find((entry) => entry.slug === item.slug) : undefined;
     const qty = Number(item?.qty);
     if (!product || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) {
       return { ok: false, error: "Um produto do carrinho mudou no catálogo. Remova e adicione de novo." };
     }
-    lines.push({ product, qty });
+    const picks = validVariant(product, item.variant ?? []);
+    if (!picks) return { ok: false, error: `As opções de ${product.name} mudaram. Tire do carrinho e escolha de novo.` };
+    lines.push({ product, qty, variant: variantLabel(product, picks) });
+  }
+
+  // Estoque de agora, sem cache: o carrinho nunca passa do saldo. Sem resposta do banco, vale o da loja (cache curto).
+  const units = new Map<string, { product: Product; qty: number }>();
+  for (const { product, qty } of lines) units.set(product.sku, { product, qty: (units.get(product.sku)?.qty ?? 0) + qty });
+  const fresh = await currentStock([...units.keys()]).catch(() => null);
+  for (const [sku, { product, qty }] of units) {
+    const stock = fresh ? fresh[sku] : product.stock;
+    if (stock === undefined) continue; // sem controle de estoque
+    if (stock <= 0 || isUnavailable(product)) {
+      return { ok: false, error: `${product.name} ficou indisponível. Tire do carrinho ou fale com a loja pelo WhatsApp.` };
+    }
+    if (qty > stock) {
+      return { ok: false, error: `Temos só ${stock} ${stock === 1 ? "unidade" : "unidades"} de ${product.name} em estoque. Ajuste a quantidade no carrinho.` };
+    }
   }
 
   const delivery = parseDelivery(input.delivery);
@@ -120,10 +138,11 @@ export async function sendFerragemOrder(input: {
           version: 0,
           origin: "site",
           ...(customer ? { customerId: customer._id } : {}),
-          items: lines.map(({ product, qty }) => ({
+          // A opção escolhida vai no nome do item: aparece igual no painel, no PDF e nas vendas.
+          items: lines.map(({ product, qty, variant }) => ({
             slug: product.slug,
             sku: product.sku,
-            name: product.name,
+            name: (variant ? `${product.name} (${variant})` : product.name).slice(0, 120),
             qty,
             cashPrice: product.cashPrice,
             cardPrice: product.cardPrice,

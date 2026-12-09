@@ -4,10 +4,10 @@ import { Fragment, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { deleteFerragemCategory, moveFerragemCategory, saveFerragemCategory } from "@/app/actions/ferragemCategorias";
 import g from "@/components/gestao/gestao.module.css";
-import { QUICK_LIMIT, STORE, departments, inMenu, subcategoriesOf, type Category } from "./catalog-data";
+import { QUICK_LIMIT, STORE, departments, inMenu, isIn, subcategoriesOf, type Category } from "./catalog-data";
 import { CATEGORY_LIMITS, ICON_KEYS, ICON_LABELS, fromCategoryInput, toCategoryInput, type CategoryErrors, type CategoryInput } from "./category-form";
 import type { AdminProduct } from "./product-form";
-import { ICONS } from "./ProductArt";
+import { CategoryIcon } from "./ProductArt";
 
 type Editing = { mode: "novo" | "editar"; input: CategoryInput; errors: CategoryErrors };
 
@@ -21,12 +21,14 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   const list = categories ?? [];
   const tops = departments(list);
   // Só produtos ativos contam para o menu: é o que a loja mostra.
-  const count = (slug: string) => (products ?? []).filter((product) => product.category === slug || product.subcategory === slug).length;
-  const activeCount = (slug: string) => (products ?? []).filter((product) => product.active && (product.category === slug || product.subcategory === slug)).length;
+  // Conta também os produtos que têm a categoria como extra.
+  const count = (slug: string) => (products ?? []).filter((product) => isIn(product, slug, list)).length;
+  const activeCount = (slug: string) => (products ?? []).filter((product) => product.active && isIn(product, slug, list)).length;
 
   function open(mode: Editing["mode"], input: CategoryInput) {
     setEditing({ mode, input, errors: {} });
@@ -60,6 +62,26 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
       setNotice("Não foi possível salvar. Confira a internet e tente de novo.");
     } finally {
       setBusy("");
+    }
+  }
+
+  /** Envia o ícone e guarda o caminho no formulário. Só vale depois de salvar. */
+  async function uploadIcon(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.set("foto", file);
+      body.set("tipo", "icone");
+      const response = await fetch("/painel/foto", { method: "POST", body });
+      if (response.status === 401) { onExpired(); return; }
+      const answer = (await response.json().catch(() => ({}))) as { path?: string; error?: string };
+      if (answer.path) update("iconImage", answer.path);
+      else setEditing((current) => current && { ...current, errors: { ...current.errors, iconImage: answer.error ?? "Ícone não enviado. Tente de novo." } });
+    } catch {
+      setEditing((current) => current && { ...current, errors: { ...current.errors, iconImage: "Sem conexão. Tente de novo." } });
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -99,7 +121,6 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
   const hasChildren = editing?.mode === "editar" && list.some((category) => category.parent === editing.input.slug);
 
   const row = (category: Category, siblings: readonly Category[], index: number) => {
-    const Icon = ICONS[category.icon];
     const total = count(category.slug);
     const parentHidden = category.parent ? !inMenu(list.find((item) => item.slug === category.parent) ?? category) : false;
     const menuNote = !inMenu(category) ? "fora do menu"
@@ -110,7 +131,7 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
       <tr key={category.slug} data-state="ok">
         <th scope="row">
           <span style={{ display: "inline-flex", alignItems: "center", gap: 8, paddingLeft: category.parent ? 28 : 0 }}>
-            {!category.parent && Icon && <Icon size={18} aria-hidden="true" />}
+            {!category.parent && <CategoryIcon category={category} size={18} />}
             <span>
               <b>{category.parent ? `↳ ${category.name}` : category.name}</b>
               <small>{category.parent ? "Subcategoria" : `Departamento${category.short ? ` · nome no menu: ${category.short}` : ""}`} · {menuNote}</small>
@@ -163,12 +184,23 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
             {!isSub && (
               <>
                 <label>Nome curto no menu (opcional)<input value={editing.input.short} maxLength={CATEGORY_LIMITS.short} onChange={(e) => update("short", e.target.value)} placeholder="Ex.: Manuais" /><small>Sem ele, o menu mostra o nome.</small></label>
-                <label>Ícone
+                <label>Ícone da lista
                   <select value={editing.input.icon} onChange={(e) => update("icon", e.target.value)}>
                     {ICON_KEYS.map((icon) => <option key={icon} value={icon}>{ICON_LABELS[icon]}</option>)}
                   </select>
+                  <small>{editing.input.iconImage ? "Usado só se tirar o ícone enviado." : "Aparece no menu e na página inicial."}</small>
                   {err("icon")}
                 </label>
+                <div>
+                  <label htmlFor="categoria-icone">Ou envie um ícone (opcional)</label>
+                  <div className={g.addRow} style={{ alignItems: "center", marginTop: 4 }}>
+                    <span className={g.iconPreview}><CategoryIcon category={{ icon: editing.input.icon as Category["icon"], iconImage: editing.input.iconImage || undefined }} size={40} /></span>
+                    <input id="categoria-icone" type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" disabled={uploading} onChange={(e) => { uploadIcon(e.target.files?.[0]); e.target.value = ""; }} />
+                    {editing.input.iconImage && <button type="button" className={g.ghost} onClick={() => update("iconImage", "")}>Tirar</button>}
+                  </div>
+                  <small>{uploading ? "Enviando…" : "PNG ou SVG com fundo transparente, de preferência quadrado. Fica no lugar do ícone da lista."}</small>
+                  {err("iconImage")}
+                </div>
               </>
             )}
             <label className={g.check}><input type="checkbox" checked={editing.input.menu} onChange={(e) => update("menu", e.target.checked)} />Mostrar no menu principal</label>
@@ -181,7 +213,7 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
             {editing.mode === "editar" && <p className={g.wide}><small>Link da página: {STORE.basePath}/categoria/{editing.input.slug}. O link não muda ao renomear.</small></p>}
           </div>
           <div className={g.formActions}>
-            <button type="submit" className={g.primary} disabled={busy === "form"}>{busy === "form" ? "Salvando…" : "Salvar"}</button>
+            <button type="submit" className={g.primary} disabled={busy === "form" || uploading}>{busy === "form" ? "Salvando…" : "Salvar"}</button>
             <button type="button" className={g.ghost} onClick={() => setEditing(null)}>Cancelar</button>
           </div>
         </form>

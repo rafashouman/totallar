@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, FileSpreadsheet, FolderTree, GalleryHorizontal, LogOut, Package, RefreshCw, Truck, Users, type LucideIcon } from "lucide-react";
+import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, FileSpreadsheet, FolderTree, GalleryHorizontal, LogOut, Package, RefreshCw, SlidersHorizontal, Truck, Users, type LucideIcon } from "lucide-react";
 import { listFerragemOrders, listFerragemStock, loginFerragem, logoutFerragem, moveFerragemStock, setFerragemStockMin } from "@/app/actions/ferragemPainel";
 import { listFerragemCategories } from "@/app/actions/ferragemCategorias";
 import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
+import { listFerragemVariations } from "@/app/actions/ferragemVariacoes";
 import { EstoqueView } from "@/components/gestao/EstoqueView";
 import type { StockAdapter } from "@/components/gestao/model";
 import { DEMO_PAYMENT_LINK, STORE, categoryNames, type Category } from "./catalog-data";
@@ -16,7 +17,9 @@ import { PagamentoTab } from "./PagamentoTab";
 import { PedidosTab, type FilterId } from "./PedidosTab";
 import { ProdutosAdmin } from "./ProdutosAdmin";
 import { RelatorioTab } from "./RelatorioTab";
+import { VariacoesAdmin } from "./VariacoesAdmin";
 import { VendasTab } from "./VendasTab";
+import type { VariationType } from "./variation-form";
 import type { PanelOrder } from "./order-model";
 import type { AdminProduct } from "./product-form";
 import s from "./ferragem.module.css";
@@ -30,6 +33,7 @@ const TABS = [
   { id: "relatorios", label: "Relatórios", icon: FileSpreadsheet },
   { id: "produtos", label: "Produtos", icon: Package },
   { id: "categorias", label: "Categorias", icon: FolderTree },
+  { id: "variacoes", label: "Variações", icon: SlidersHorizontal },
   { id: "banners", label: "Banners", icon: GalleryHorizontal },
   { id: "estoque", label: "Estoque", icon: Boxes },
   { id: "entregas", label: "Entregas", icon: Truck },
@@ -57,6 +61,7 @@ export function Painel() {
   const [paymentLink, setPaymentLink] = useState(DEMO_PAYMENT_LINK);
   const [products, setProducts] = useState<AdminProduct[] | null>(null);
   const [categories, setCategories] = useState<Category[] | null>(null);
+  const [variations, setVariations] = useState<VariationType[] | null>(null);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [filter, setFilter] = useState<FilterId>("abertos");
   const [query, setQuery] = useState("");
@@ -73,6 +78,7 @@ export function Painel() {
     setOrders(null);
     setProducts(null);
     setCategories(null);
+    setVariations(null);
     setNotice("");
     setLoadError("");
     setLoginError(message);
@@ -110,8 +116,10 @@ export function Painel() {
       const groups = await listFerragemCategories();
       if (groups === null) { expired(); return; }
       setCategories(groups);
-      const list = await listFerragemProducts();
-      if (list === null) expired(); else setProducts(list);
+      const [list, types] = await Promise.all([listFerragemProducts(), listFerragemVariations()]);
+      if (list === null || types === null) { expired(); return; }
+      setProducts(list);
+      setVariations(types);
     } catch {
       setLoadError("Não conseguimos buscar os produtos. Confira a internet e o banco de dados.");
     }
@@ -242,8 +250,9 @@ export function Painel() {
       )}
       {tab === "vendas" && <VendasTab products={products} categories={categories} onExpired={expired} />}
       {tab === "relatorios" && <RelatorioTab onExpired={expired} onOpen={openOrder} />}
-      {tab === "produtos" && <ProdutosAdmin products={products} categories={categories} reload={loadProducts} onExpired={expired} onCategories={() => setTab("categorias")} />}
+      {tab === "produtos" && <ProdutosAdmin products={products} categories={categories} variations={variations} reload={loadProducts} onExpired={expired} onCategories={() => setTab("categorias")} onVariations={() => setTab("variacoes")} />}
       {tab === "categorias" && <CategoriasAdmin categories={categories} products={products} reload={loadProducts} onExpired={expired} />}
+      {tab === "variacoes" && <VariacoesAdmin types={variations} products={products} reload={loadProducts} onExpired={expired} />}
       {tab === "banners" && <BannersTab products={products} onExpired={expired} />}
       {tab === "estoque" && (
         <EstoqueView

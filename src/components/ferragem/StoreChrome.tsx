@@ -10,7 +10,7 @@ import { accountHint } from "./account-hint";
 import { useCart } from "./cart-store";
 import { setTheme, useTheme } from "./theme-store";
 import { SEARCH_PARAM, setSearch, syncFiltersFromUrl, useSearch } from "./search-store";
-import { ICONS } from "./ProductArt";
+import { CategoryIcon } from "./ProductArt";
 import s from "./ferragem.module.css";
 
 /** Logo da loja ou, sem logo, ícone com nome e slogan. */
@@ -214,7 +214,6 @@ function CategoryNav({ categories }: { categories: readonly MenuItem[] }) {
         </li>
         {categories.map((category) => {
           const href = `${STORE.basePath}/categoria/${category.slug}`;
-          const Icon = ICONS[category.icon];
           const label = category.short || category.name;
           const here = pathname === href;
           const isOpen = open === category.slug;
@@ -222,7 +221,7 @@ function CategoryNav({ categories }: { categories: readonly MenuItem[] }) {
           return (
             <li key={category.slug} className={s.catItem} data-open={isOpen || undefined} data-has-subs={category.subs.length > 0 || undefined}>
               <Link href={href} className={s.catLink} aria-current={here ? "page" : undefined}>
-                {Icon && <Icon size={16} aria-hidden="true" />}
+                <CategoryIcon category={category} size={16} />
                 {label}
               </Link>
               {category.subs.length > 0 && (

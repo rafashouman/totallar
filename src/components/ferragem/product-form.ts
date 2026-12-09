@@ -2,9 +2,12 @@
  * Cadastro de produtos pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * O servidor sempre revalida: o navegador só ajuda a mostrar o erro antes de enviar.
  */
-import { STORE, productPhotos, type Category, type Product } from "./catalog-data";
+import { STORE, productPhotos, type Category, type Product, type Variation } from "./catalog-data";
 
-export const LIMITS = { name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99 } as const;
+export const LIMITS = {
+  name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99,
+  moreCategories: 10, together: 8, variations: 4, options: 30, optionText: 30,
+} as const;
 
 /** Código do produto (SKU): de 1 a 11 letras sem acento e números. */
 export const SKU = /^[A-Z0-9]{1,11}$/;
@@ -48,6 +51,12 @@ export type ProductInput = {
   /** Em kg, texto ("1,5"). */
   weight: string;
   costPrice: string;
+  /** Outras categorias (slugs), além do departamento e da subcategoria principais. */
+  moreCategories: string[];
+  /** "Compre junto": slugs de outros produtos, na ordem escolhida. */
+  together: string[];
+  /** Variações do produto: o nome do tipo e as opções que este produto tem. */
+  variations: Variation[];
 };
 
 /** Foto que vem com o site (/images/…) ou enviada pelo painel (/fotos/…). */
@@ -105,6 +114,9 @@ export function toInput(product?: StoredProduct): ProductInput {
     barcode: product?.barcode ?? "",
     weight: weightInput(product?.weight),
     costPrice: moneyInput(product?.costPrice),
+    moreCategories: product?.moreCategories ?? [],
+    together: product?.together ?? [],
+    variations: product?.variations ?? [],
   };
 }
 
@@ -179,6 +191,27 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
   }
   if (specs.length > LIMITS.specs) errors.specs = `No máximo ${LIMITS.specs} especificações.`;
 
+  // Outras categorias: precisam existir e não repetir a principal.
+  const moreCategories = [...new Set((Array.isArray(raw.moreCategories) ? raw.moreCategories : []).map((slug) => line(slug, 80)).filter(Boolean))]
+    .filter((slug) => slug !== category && slug !== subcategory);
+  if (moreCategories.some((slug) => !categories.some((item) => item.slug === slug))) errors.moreCategories = "Uma das outras categorias não existe mais. Desmarque e marque de novo.";
+  else if (moreCategories.length > LIMITS.moreCategories) errors.moreCategories = `No máximo ${LIMITS.moreCategories} outras categorias.`;
+
+  const together = [...new Set((Array.isArray(raw.together) ? raw.together : []).map((item) => line(item, 80)).filter(Boolean))].filter((item) => item !== slug);
+  if (together.some((item) => !/^[a-z0-9-]{1,80}$/.test(item))) errors.together = "Produto sugerido inválido.";
+  else if (together.length > LIMITS.together) errors.together = `No máximo ${LIMITS.together} produtos em "compre junto".`;
+
+  const variations: Variation[] = [];
+  for (const item of Array.isArray(raw.variations) ? raw.variations : []) {
+    const name = line(item?.name, LIMITS.optionText);
+    const options = [...new Set((Array.isArray(item?.options) ? item.options : []).map((option) => line(option, LIMITS.optionText)).filter(Boolean))];
+    if (!name) { errors.variations = "Variação sem nome."; break; }
+    if (options.length > LIMITS.options) { errors.variations = `No máximo ${LIMITS.options} opções em ${name}.`; break; }
+    if (variations.some((other) => other.name === name)) continue;
+    if (options.length) variations.push({ name, options });
+  }
+  if (variations.length > LIMITS.variations) errors.variations = `No máximo ${LIMITS.variations} variações por produto.`;
+
   if (Object.keys(errors).length) return { product: null, errors };
   return {
     product: {
@@ -198,6 +231,9 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
       ...(barcode ? { barcode } : {}),
       ...(typeof weight === "number" ? { weight } : {}),
       ...(typeof cost === "number" ? { costPrice: cost } : {}),
+      ...(moreCategories.length ? { moreCategories } : {}),
+      ...(together.length ? { together } : {}),
+      ...(variations.length ? { variations } : {}),
     },
     errors,
   };

@@ -99,3 +99,24 @@
 .strike { display: block; font-weight: 400; font-size: 12px; text-decoration: line-through; opacity: 0.6; }
 .actions a { font-size: 13px; font-weight: 600; margin-left: 8px; color: inherit; }
 @media (max-width: 760px) { .formGrid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- etiquetas e listas de escolha (variações, compre junto, outras categorias) ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border: 1px solid var(--g-line); border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--bg-2); }
+.chip button { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.chip button:hover { background: var(--g-line); }
+.chip[data-off] { opacity: 0.55; padding-right: 10px; }
+.chipToggle { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; min-height: 36px; border: 1px solid var(--g-line); border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+.chipToggle[aria-pressed="true"] { border-color: var(--g-accent); background: var(--g-accent); color: var(--accent-ink, #1c0c00); }
+.addRow { display: flex; gap: 8px; flex-wrap: wrap; }
+.addRow input { flex: 1 1 200px; }
+.picker { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--g-line); border-radius: 8px; }
+.picker legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
+.pickGroup { display: grid; gap: 6px; }
+.pickGroup > b { font-size: 13px; }
+.pickResults { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 240px; overflow-y: auto; }
+.pickResults button { width: 100%; text-align: left; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--g-line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.pickResults button:hover { border-color: var(--g-accent); }
+.pickResults small { opacity: 0.65; margin-left: 6px; }
+.iconPreview { display: inline-grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--g-line); border-radius: 8px; overflow: hidden; }
+.iconPreview img { width: 40px; height: 40px; object-fit: contain; }

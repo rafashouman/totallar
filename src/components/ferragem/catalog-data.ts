@@ -90,6 +90,8 @@ export type Category = {
   parent?: string;
   /** Aparece no menu principal do topo. Sem o campo (categorias antigas), aparece. */
   menu?: boolean;
+  /** Ícone enviado pela loja (/fotos/….webp). Quando existe, aparece no lugar de `icon`. Só departamentos. */
+  iconImage?: string;
   position: number;
 };
 
@@ -100,15 +102,30 @@ export const inMenu = (category: Pick<Category, "menu">) => category.menu !== fa
 
 export type MenuItem = Category & { subs: Category[] };
 
-type Placed = Pick<Product, "category" | "subcategory">;
+type Placed = Pick<Product, "category" | "subcategory" | "moreCategories">;
+
+/** Categorias em que o produto foi cadastrado direto: a principal (vale para SEO e relatórios) e as outras. */
+export const directPlaces = (product: Placed) =>
+  [product.category, ...(product.subcategory ? [product.subcategory] : []), ...(product.moreCategories ?? [])];
+
+/** Todas as categorias em que o produto aparece: as diretas e o departamento de cada subcategoria. */
+export function placesOf(product: Placed, list: readonly Category[]) {
+  const slugs = new Set<string>();
+  for (const slug of directPlaces(product)) {
+    slugs.add(slug);
+    const parent = list.find((category) => category.slug === slug)?.parent;
+    if (parent) slugs.add(parent);
+  }
+  return slugs;
+}
+
+/** Produto aparece nesta categoria (departamento ou subcategoria)? */
+export const isIn = (product: Placed, slug: string, list: readonly Category[]) => placesOf(product, list).has(slug);
 
 /** Slugs de departamentos e subcategorias com pelo menos um produto ativo. */
-function withProducts(products: readonly Placed[]) {
+function withProducts(products: readonly Placed[], list: readonly Category[]) {
   const slugs = new Set<string>();
-  for (const product of products) {
-    slugs.add(product.category);
-    if (product.subcategory) slugs.add(product.subcategory);
-  }
+  for (const product of products) for (const slug of placesOf(product, list)) slugs.add(slug);
   return slugs;
 }
 
@@ -117,7 +134,7 @@ function withProducts(products: readonly Placed[]) {
  * cada um com as subcategorias marcadas que também têm produto.
  */
 export function menuTree(list: readonly Category[], products: readonly Placed[]): MenuItem[] {
-  const filled = withProducts(products);
+  const filled = withProducts(products, list);
   return departments(list)
     .filter((top) => inMenu(top) && filled.has(top.slug))
     .map((top) => ({ ...top, subs: subcategoriesOf(list, top.slug).filter((sub) => inMenu(sub) && filled.has(sub.slug)) }));
@@ -125,7 +142,7 @@ export function menuTree(list: readonly Category[], products: readonly Placed[])
 
 /** Acesso rápido da página inicial: os primeiros QUICK_LIMIT departamentos com produto ativo, na ordem do painel. */
 export function quickDepartments(list: readonly Category[], products: readonly Placed[]): Category[] {
-  const filled = withProducts(products);
+  const filled = withProducts(products, list);
   return departments(list).filter((top) => filled.has(top.slug)).slice(0, QUICK_LIMIT);
 }
 
@@ -190,12 +207,56 @@ export type Product = {
   barcode?: string;
   /** Peso em gramas. */
   weight?: number;
+  /** Outras categorias (slugs de departamento ou subcategoria) em que o produto também aparece. */
+  moreCategories?: string[];
+  /** "Compre junto": slugs escolhidos no cadastro, na ordem de importância. */
+  together?: string[];
+  /** Variações que o cliente escolhe antes de pôr no carrinho (Tensão: 110 V, 220 V…). */
+  variations?: Variation[];
+  /**
+   * Saldo em estoque, quando a loja controla o estoque do produto. Sem o campo, não há controle:
+   * o produto fica disponível sem limite. Vem do estoque na leitura; não é gravado no produto.
+   */
+  stock?: number;
 };
 
+/** Um tipo de variação usado no produto, com as opções que ele tem. */
+export type Variation = { name: string; options: string[] };
+
 /** O que a lista de produtos precisa: sem ficha técnica e textos longos, para o catálogo grande abrir rápido. */
-export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, installments, summary, badge, image, heavy }: Product): Product => ({
+export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, installments, summary, badge, image, heavy, moreCategories, together, variations, stock }: Product): Product => ({
   slug, name, brand, category, ...(subcategory ? { subcategory } : {}), sku, unit, listPrice, cashPrice, cardPrice, ...(installments ? { installments } : {}), summary, badge, image, heavy, specs: [],
+  ...(moreCategories?.length ? { moreCategories } : {}), ...(together?.length ? { together } : {}), ...(variations?.length ? { variations } : {}), ...(stock === undefined ? {} : { stock }),
 });
+
+// ---------- estoque na loja ----------
+
+/** Produto com controle de estoque e saldo zerado: aparece como indisponível, sem preço. */
+export const isUnavailable = (product: Pick<Product, "stock">) => product.stock !== undefined && product.stock <= 0;
+
+/** Quanto do produto cabe no carrinho ao todo (somando todas as variações). */
+export const stockLimit = (product: Pick<Product, "stock">) => Math.max(0, Math.min(MAX_QTY, product.stock ?? MAX_QTY));
+
+/** Mensagem do botão de produto indisponível. */
+export const availabilityMessage = (product: Pick<Product, "name" | "sku">, url?: string) =>
+  `Olá! Quero saber se vocês têm este produto disponível:\n*${product.name}* (cód. ${product.sku})${url ? `\n${url}` : ""}`;
+
+// ---------- variações ----------
+
+/** Variações com pelo menos uma opção: as outras não pedem escolha. */
+export const variationsOf = (product: Pick<Product, "variations">) => (product.variations ?? []).filter((variation) => variation.options.length > 0);
+
+/** Confere a escolha do cliente (uma opção por variação, na ordem do produto). `null` = escolha inválida. */
+export function validVariant(product: Pick<Product, "variations">, picks: unknown): string[] | null {
+  const list = variationsOf(product);
+  const chosen = Array.isArray(picks) ? picks : [];
+  if (chosen.length !== list.length) return null;
+  return list.every((variation, index) => typeof chosen[index] === "string" && variation.options.includes(chosen[index])) ? (chosen as string[]) : null;
+}
+
+/** "Tensão: 220 V · Cor: Preto". Vazio sem variações. */
+export const variantLabel = (product: Pick<Product, "variations">, picks: readonly string[] = []) =>
+  variationsOf(product).map((variation, index) => `${variation.name}: ${picks[index] ?? ""}`).join(" · ");
 
 
 
@@ -344,13 +405,13 @@ export function deliveryErrors(delivery: Delivery) {
 const oneLine = (text: string) => text.replace(/\*/g, "").replace(/\s+/g, " ").trim();
 
 /** Pedido com todos os itens do carrinho, para enviar à loja. */
-export function orderMessage(lines: { product: Product; qty: number }[], note: string, delivery: Delivery, code?: string, eta?: string, plan: PayPlan = CASH_PLAN) {
+export function orderMessage(lines: { product: Product; qty: number; variant?: string }[], note: string, delivery: Delivery, code?: string, eta?: string, plan: PayPlan = CASH_PLAN) {
   const freight = freightFor(lines, delivery.mode);
   const cash = lines.reduce((sum, line) => sum + line.product.cashPrice * line.qty, 0) + freight;
   const card = lines.reduce((sum, line) => sum + line.product.cardPrice * line.qty, 0) + freight;
   const cleanNote = oneLine(note);
-  const items = lines.flatMap(({ product, qty }) => [
-    `${qty}x ${product.name} (cód. ${product.sku})`,
+  const items = lines.flatMap(({ product, qty, variant }) => [
+    `${qty}x ${product.name}${variant ? ` (${oneLine(variant)})` : ""} (cód. ${product.sku})`,
     `   ${money(product.cashPrice)} cada = ${money(product.cashPrice * qty)}`,
   ]);
   const limit = cartInstallmentLimit(lines);
@@ -393,6 +454,7 @@ function pickupLines() {
 
 /** Mensagem pronta para compartilhar o produto. */
 export function shareMessage(product: Product, url: string) {
+  if (isUnavailable(product)) return [`*${product.name}*`, "Consulte a disponibilidade com a loja.", "", `Veja no catálogo da ${STORE.name}: ${url}`].join("\n");
   const lines = [
     `*${product.name}*`,
     product.listPrice ? `De ${money(product.listPrice)}` : null,

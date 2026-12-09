@@ -5,12 +5,14 @@ import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { deleteFerragemProduct, saveFerragemProduct, setFerragemProductActive } from "@/app/actions/ferragemProdutos";
 import g from "@/components/gestao/gestao.module.css";
 import s from "./ferragem.module.css";
-import { STORE, categoryNames, departments, discountPercent, installmentText, installmentsFor, money, productPath, subcategoriesOf, type Category } from "./catalog-data";
+import { STORE, categoryNames, departments, directPlaces, discountPercent, installmentText, installmentsFor, money, productPath, subcategoriesOf, type Category } from "./catalog-data";
 import { download, normalize } from "./panel-utils";
 import { PhotoManager } from "./PhotoManager";
+import { MoreCategoriesPicker, TogetherPicker, VariationsPicker } from "./ProductPickers";
 import { ProductImport } from "./ProductImport";
 import { exportCsv } from "./product-csv";
 import { LIMITS, fromInput, parseMoney, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
+import type { VariationType } from "./variation-form";
 
 const PAGE = 60;
 
@@ -24,11 +26,14 @@ const FILTERS = [
 type Editing = { mode: "novo" | "editar"; input: ProductInput; errors: FieldErrors };
 
 /** Cadastro de produtos pelo lojista: lista, busca, criar, editar, duplicar e tirar da loja. */
-export function ProdutosAdmin({ products, categories: loadedCategories, reload, onExpired, onCategories }: {
+export function ProdutosAdmin({ products, categories: loadedCategories, variations, reload, onExpired, onCategories, onVariations }: {
   products: readonly AdminProduct[] | null;
   categories: readonly Category[] | null;
+  variations: readonly VariationType[] | null;
   /** Leva para a aba de categorias. */
   onCategories: () => void;
+  /** Leva para a aba de variações. */
+  onVariations: () => void;
   reload: () => Promise<void>;
   onExpired: () => void;
 }) {
@@ -53,13 +58,13 @@ export function ProdutosAdmin({ products, categories: loadedCategories, reload, 
     if (filter === "ativos" && !product.active) return false;
     if (filter === "inativos" && product.active) return false;
     if (filter === "sem-foto" && product.image) return false;
-    const haystack = normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""} ${categoryName.get(product.category) ?? ""} ${product.subcategory ? categoryName.get(product.subcategory) ?? "" : ""}`);
+    const haystack = normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""} ${directPlaces(product).map((slug) => categoryName.get(slug) ?? "").join(" ")}`);
     return terms.every((term) => haystack.includes(term));
   });
 
   function startNew(base?: AdminProduct) {
     const input = toInput(base);
-    if (base) { input.name = `${base.name} (cópia)`; input.slug = ""; input.sku = ""; }
+    if (base) { input.name = `${base.name} (cópia)`; input.slug = ""; input.sku = ""; input.together = input.together.filter((slug) => slug !== base.slug); }
     formId.current += 1;
     setEditing({ mode: "novo", input, errors: {} });
     setStock({ qty: "", min: "" });
@@ -246,6 +251,15 @@ export function ProdutosAdmin({ products, categories: loadedCategories, reload, 
                 <label>Estoque mínimo (opcional)<input inputMode="numeric" maxLength={5} value={stock.min} onChange={(e) => setStock({ ...stock, min: e.target.value.replace(/\D/g, "") })} /></label>
               </>
             )}
+            <div className={g.wide}>
+              <MoreCategoriesPicker categories={categories} category={editing.input.category} subcategory={editing.input.subcategory} value={editing.input.moreCategories} onChange={(value) => update("moreCategories", value)} error={err("moreCategories")} />
+            </div>
+            <div className={g.wide}>
+              <VariationsPicker types={variations ?? []} value={editing.input.variations} onChange={(value) => update("variations", value)} onManage={onVariations} error={err("variations")} />
+            </div>
+            <div className={g.wide}>
+              <TogetherPicker products={list} self={editing.input.slug || slugify(editing.input.name)} value={editing.input.together} onChange={(value) => update("together", value)} error={err("together")} />
+            </div>
             <label className={g.wide}>Resumo<textarea rows={2} value={editing.input.summary} maxLength={LIMITS.summary} onChange={(e) => update("summary", e.target.value)} />{err("summary")}</label>
             <label className={g.wide}>Descrição completa (opcional)<textarea rows={4} value={editing.input.description} maxLength={LIMITS.description} onChange={(e) => update("description", e.target.value)} />{err("description")}</label>
             <label className={g.wide}>Especificações (uma por linha, &quot;Nome: valor&quot;)<textarea rows={4} value={editing.input.specs} onChange={(e) => update("specs", e.target.value)} placeholder={"Peso: 23 g\nCura: 10 min"} />{err("specs")}</label>
@@ -280,7 +294,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, reload, 
               {shown.length === 0 && <tr><td colSpan={5} className={g.empty}>Nenhum produto com esse filtro.</td></tr>}
               {shown.slice(0, limit).map((product) => (
                 <tr key={product.slug} data-state={product.active ? "ok" : "sem-controle"}>
-                  <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category) ?? "Sem departamento"}{product.subcategory ? ` › ${categoryName.get(product.subcategory) ?? ""}` : ""} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}</small></th>
+                  <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category) ?? "Sem departamento"}{product.subcategory ? ` › ${categoryName.get(product.subcategory) ?? ""}` : ""}{product.moreCategories?.length ? ` (+${product.moreCategories.length})` : ""} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}{product.variations?.length ? ` · ${product.variations.map((variation) => variation.name).join(", ")}` : ""}</small></th>
                   <td className={g.num}>{money(product.cashPrice)}{product.listPrice ? <small className={g.strike}>{money(product.listPrice)}</small> : null}</td>
                   <td>{installmentText(product.cardPrice, product.installments)}</td>
                   <td><span className={g.badge} data-state={product.active ? "ok" : "sem-controle"}>{product.active ? "Na loja" : "Fora da loja"}</span></td>

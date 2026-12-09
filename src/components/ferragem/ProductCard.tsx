@@ -1,19 +1,22 @@
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
-import { STORE, discountPercent, installmentLabel, installmentsFor, money, productPath, type Product } from "./catalog-data";
+import { ChevronDown, MessageCircle } from "lucide-react";
+import { STORE, availabilityMessage, discountPercent, installmentLabel, installmentsFor, isUnavailable, money, productPath, siteUrl, storeWhatsApp, type Product } from "./catalog-data";
 import { QuickAdd } from "./AddToCart";
 import { ProductArt } from "./ProductArt";
 import s from "./ferragem.module.css";
 
 /** Card do produto com os três preços. O cartão todo é o link para a página do produto. */
 export function ProductCard({ product, headingLevel = 3 }: { product: Product; headingLevel?: 2 | 3 }) {
-  const off = discountPercent(product);
+  const unavailable = isUnavailable(product);
+  const off = unavailable ? 0 : discountPercent(product);
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
-    <article className={s.card} data-spot>
+    <article className={s.card} data-spot data-unavailable={unavailable || undefined}>
       <div className={s.cardArt}>
         <ProductArt product={product} />
-        {(product.badge || off > 0) && (
+        {unavailable ? (
+          <span className={s.cardBadge} data-tone="muted">Indisponível</span>
+        ) : (product.badge || off > 0) && (
           <span className={s.cardBadge}>{off > 0 ? `${off}% off no Pix` : product.badge}</span>
         )}
       </div>
@@ -22,10 +25,35 @@ export function ProductCard({ product, headingLevel = 3 }: { product: Product; h
         <Heading className={s.cardName}>
           <Link href={productPath(product)} className={s.cardLink}>{product.name}</Link>
         </Heading>
-        <PriceBlock product={product} compact />
-        <QuickAdd product={product} />
+        {unavailable ? (
+          <>
+            <p className={s.unavailable}>Indisponível no momento</p>
+            <AskAvailability product={product} compact />
+          </>
+        ) : (
+          <>
+            <PriceBlock product={product} compact />
+            <QuickAdd product={product} />
+          </>
+        )}
       </div>
     </article>
+  );
+}
+
+/** No lugar do preço e do carrinho, quando o produto está sem estoque: abre o WhatsApp da loja com o produto. */
+export function AskAvailability({ product, compact = false }: { product: Product; compact?: boolean }) {
+  return (
+    <a
+      className={compact ? s.askAvailabilityCompact : s.askAvailability}
+      href={storeWhatsApp(availabilityMessage(product, `${siteUrl}${productPath(product)}`))}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <MessageCircle size={compact ? 16 : 20} aria-hidden="true" />
+      <span>Entre em contato com a loja para verificar disponibilidade</span>
+      <span className={s.srOnly}> de {product.name} pelo WhatsApp (abre em nova aba)</span>
+    </a>
   );
 }
 

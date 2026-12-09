@@ -5,7 +5,7 @@ import { CSV_CHUNK, buildRows, type CsvRow } from "@/components/ferragem/product
 import { fromInput, type AdminProduct, type FieldErrors, type ProductInput } from "@/components/ferragem/product-form";
 import { hasSession } from "@/lib/ferragem-auth";
 import { listAdminCategories } from "@/lib/ferragem-categories";
-import { CATALOG_TAG, deleteAdminProduct, listAdminProducts, saveAdminProduct, setAdminProductActive } from "@/lib/ferragem-catalog";
+import { CATALOG_TAG, deleteAdminProduct, listAdminProducts, refreshStoreStock, saveAdminProduct, setAdminProductActive } from "@/lib/ferragem-catalog";
 import { setStockLevel } from "@/lib/gestao-stock";
 import { STOCK_BASE } from "@/lib/orders";
 
@@ -29,7 +29,10 @@ export async function saveFerragemProduct(input: ProductInput, isNew: boolean, s
   if (result === "slug-em-uso") return { ok: false, reason: "erro", errors: { slug: "Já existe um produto com esse link." } };
   if (result === "sku-em-uso") return { ok: false, reason: "erro", errors: { sku: "Já existe um produto com esse código." } };
   if (result === "sumiu") return { ok: false, reason: "sumiu" };
-  if (isNew && stock) await setStockLevel(STOCK_BASE, product.sku, whole(stock.qty), whole(stock.min), "Estoque inicial");
+  if (isNew && stock) {
+    await setStockLevel(STOCK_BASE, product.sku, whole(stock.qty), whole(stock.min), "Estoque inicial");
+    refreshStoreStock();
+  }
   updateTag(CATALOG_TAG);
   return { ok: true };
 }
@@ -73,5 +76,6 @@ export async function importFerragemProducts(rows: CsvRow[]): Promise<ImportResu
     if (item.isNew) result.created += 1; else result.updated += 1;
   }
   updateTag(CATALOG_TAG);
+  refreshStoreStock();
   return result;
 }

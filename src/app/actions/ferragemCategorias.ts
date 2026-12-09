@@ -41,7 +41,7 @@ export async function deleteFerragemCategory(slug: string): Promise<CategoryDele
   if (result === "ok") { refreshStore(); return "ok"; }
   if (result === "sumiu") return "sumiu";
   if ("produtos" in result) {
-    return { blocked: `Tem ${result.produtos} ${result.produtos === 1 ? "produto" : "produtos"} nesta categoria. Mude a categoria deles antes de apagar.` };
+    return { blocked: `${result.produtos === 1 ? "1 produto tem" : `${result.produtos} produtos têm`} esta como categoria principal. Mude a categoria principal deles antes de apagar.` };
   }
   return { blocked: `Tem ${result.subcategorias} ${result.subcategorias === 1 ? "subcategoria" : "subcategorias"} aqui dentro. Apague ou mova antes.` };
 }

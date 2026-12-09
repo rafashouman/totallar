@@ -6,7 +6,14 @@ import { ADDRESS_MAX, CASH_PLAN, MAX_QTY, NOTE_MAX, readPlan, type Delivery, typ
 
 export { ADDRESS_MAX, MAX_QTY, NOTE_MAX };
 
-export type CartItem = { slug: string; qty: number };
+/** `variant`: a opção escolhida de cada variação do produto, na ordem dele. Sem variações, não existe. */
+export type CartItem = { slug: string; qty: number; variant?: string[] };
+
+/** Identifica a linha do carrinho: o mesmo produto com outra opção é outra linha. */
+export const lineKey = (item: Pick<CartItem, "slug" | "variant">) => [item.slug, ...(item.variant ?? [])].join("\u0001");
+
+/** Unidades do produto no carrinho, somando todas as opções. */
+export const unitsOf = (items: readonly CartItem[], slug: string) => items.reduce((sum, item) => sum + (item.slug === slug ? item.qty : 0), 0);
 type Cart = { items: CartItem[]; note: string; delivery: Delivery; pay: PayPlan };
 
 const KEY = "total-lar-carrinho-v1";
@@ -38,17 +45,25 @@ let cache: Cart | null = null;
 const listeners = new Set<() => void>();
 
 const validQty = (qty: unknown): qty is number => typeof qty === "number" && Number.isInteger(qty) && qty >= 1 && qty <= MAX_QTY;
+const readVariant = (value: unknown): string[] | null => {
+  if (value === undefined) return [];
+  return Array.isArray(value) && value.length <= 4 && value.every((option) => typeof option === "string" && option.length <= 30) ? value : null;
+};
 
 /** Descarta o que estiver inválido. Produto que saiu do catálogo some na tela do carrinho (que conhece o catálogo atual). */
 function read(): Cart {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    const found = new Map<string, number>();
+    const found = new Map<string, CartItem>();
     for (const item of Array.isArray(data?.items) ? data.items : []) {
-      if (typeof item?.slug === "string" && /^[a-z0-9-]{1,80}$/.test(item.slug) && validQty(item.qty)) found.set(item.slug, item.qty);
+      const variant = readVariant(item?.variant);
+      if (typeof item?.slug === "string" && /^[a-z0-9-]{1,80}$/.test(item.slug) && validQty(item.qty) && variant) {
+        const line: CartItem = { slug: item.slug, qty: item.qty, ...(variant.length ? { variant } : {}) };
+        found.set(lineKey(line), line);
+      }
     }
     return {
-      items: [...found].map(([slug, qty]) => ({ slug, qty })),
+      items: [...found.values()],
       note: typeof data?.note === "string" ? data.note.slice(0, NOTE_MAX) : "",
       delivery: readDelivery(data?.delivery),
       pay: readPlan(data?.pay),
@@ -85,6 +100,9 @@ function subscribe(listener: () => void) {
   };
 }
 
+/** Itens salvos agora, fora do ciclo do React (para conferir depois de buscar o catálogo). */
+export const currentItems = () => snapshot().items;
+
 /** Entrega salva agora, fora do ciclo do React (para completar com os dados da conta). */
 export const currentDelivery = () => snapshot().delivery;
 
@@ -94,22 +112,59 @@ const noop = () => () => {};
 /** `false` no HTML do servidor: evita mostrar "carrinho vazio" antes de ler o carrinho salvo. */
 export const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
 
-/** Soma `qty` ao que já houver do produto. */
-export function addToCart(slug: string, qty = 1) {
+/**
+ * Soma `qty` ao que já houver do produto (com a mesma opção). `limit` é o total do produto que cabe no carrinho,
+ * somando todas as opções (o estoque). Devolve quantas unidades entraram de fato.
+ */
+export function addToCart(slug: string, qty = 1, variant: readonly string[] = [], limit = MAX_QTY) {
   const cart = snapshot();
-  const items = cart.items.some((item) => item.slug === slug)
-    ? cart.items.map((item) => (item.slug === slug ? { slug, qty: Math.min(MAX_QTY, item.qty + qty) } : item))
-    : [...cart.items, { slug, qty: Math.min(MAX_QTY, qty) }];
+  const line: CartItem = { slug, qty: 0, ...(variant.length ? { variant: [...variant] } : {}) };
+  const key = lineKey(line);
+  const room = Math.max(0, Math.min(MAX_QTY, limit) - unitsOf(cart.items, slug));
+  const added = Math.min(qty, room);
+  if (added < 1) return 0;
+  const items = cart.items.some((item) => lineKey(item) === key)
+    ? cart.items.map((item) => (lineKey(item) === key ? { ...item, qty: Math.min(MAX_QTY, item.qty + added) } : item))
+    : [...cart.items, { ...line, qty: added }];
+  write({ ...cart, items });
+  return added;
+}
+
+/** Troca a quantidade de uma linha (pela `lineKey`). Menos de 1 remove a linha. `limit` como em `addToCart`. */
+export function setQuantity(key: string, qty: number, limit = MAX_QTY) {
+  const cart = snapshot();
+  const current = cart.items.find((item) => lineKey(item) === key);
+  if (!current) return;
+  const others = unitsOf(cart.items, current.slug) - current.qty;
+  const allowed = Math.min(qty, MAX_QTY, Math.max(0, limit - others));
+  const items = cart.items.flatMap((item) => (lineKey(item) !== key ? [item] : allowed < 1 ? [] : [{ ...item, qty: allowed }]));
   write({ ...cart, items });
 }
 
-/** Menos de 1 remove o produto. */
-export function setQuantity(slug: string, qty: number) {
+/**
+ * Deixa o carrinho dentro do estoque de agora (`limits`: o máximo de cada produto com controle).
+ * Corta das últimas linhas do produto para as primeiras. Devolve os nomes (slugs) que mudaram.
+ */
+export function fitToStock(limits: ReadonlyMap<string, number>) {
   const cart = snapshot();
-  const items = cart.items.flatMap((item) =>
-    item.slug !== slug ? [item] : qty < 1 ? [] : [{ slug, qty: Math.min(MAX_QTY, qty) }],
-  );
-  write({ ...cart, items });
+  const left = new Map(limits);
+  const changed = new Set<string>();
+  const items = cart.items.flatMap((item) => {
+    if (!left.has(item.slug)) return [item];
+    const room = left.get(item.slug)!;
+    const qty = Math.min(item.qty, room);
+    left.set(item.slug, room - qty);
+    if (qty !== item.qty) changed.add(item.slug);
+    return qty > 0 ? [{ ...item, qty }] : [];
+  });
+  if (changed.size) write({ ...cart, items });
+  return [...changed];
+}
+
+/** Tira do carrinho linhas cuja opção escolhida não existe mais no produto. */
+export function dropLines(keys: readonly string[]) {
+  const cart = snapshot();
+  write({ ...cart, items: cart.items.filter((item) => !keys.includes(lineKey(item))) });
 }
 
 export const setNote = (note: string) => write({ ...snapshot(), note: note.slice(0, NOTE_MAX) });

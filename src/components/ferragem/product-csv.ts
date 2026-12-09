@@ -32,6 +32,9 @@ const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "summary", header: "resumo", aliases: ["descricao_curta", "descricao_resumida"] },
   { key: "description", header: "descricao", aliases: ["descricao_completa", "detalhes"] },
   { key: "specs", header: "especificacoes", aliases: ["ficha", "ficha_tecnica"] },
+  { key: "moreCategories", header: "outras_categorias", aliases: ["categorias_extras", "mais_categorias"] },
+  { key: "together", header: "compre_junto", aliases: ["leve_junto", "sugestoes"] },
+  { key: "variations", header: "variacoes", aliases: ["variacao", "opcoes"] },
   { key: "active", header: "na_loja", aliases: ["ativo", "publicado"] },
 ];
 
@@ -132,7 +135,7 @@ const LABEL: Record<string, string> = Object.fromEntries(COLUMNS.map((column) =>
  * Monta o produto de uma linha. Código existente atualiza: célula vazia mantém o que já está cadastrado e "-" apaga campo opcional.
  * Código novo cria, com o link gerado pelo nome.
  */
-export function buildRow(row: CsvRow, existing: StoredProduct | undefined, takenSlugs: ReadonlySet<string>, categories: readonly Category[]): CsvItem {
+export function buildRow(row: CsvRow, existing: StoredProduct | undefined, takenSlugs: ReadonlySet<string>, categories: readonly Category[], slugBySku: ReadonlyMap<string, string> = new Map()): CsvItem {
   const v = row.values;
   const sku = (v.sku ?? "").toUpperCase();
   const errors: string[] = [];
@@ -170,6 +173,38 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
       const found = input.category ? find(v.subcategory, input.category) : undefined;
       if (found) input.subcategory = found.slug;
       else errors.push(`subcategoria "${v.subcategory.slice(0, 40)}" não existe em ${categoryNames(categories).get(input.category) ?? "nenhum departamento"}`);
+    }
+  }
+  // Listas separadas por "|". "-" apaga.
+  const parts = (value: string) => value.split("|").map((part) => part.trim()).filter(Boolean);
+  if (v.moreCategories) {
+    if (v.moreCategories === "-") input.moreCategories = [];
+    else {
+      const found = parts(v.moreCategories).map((name) => ({ name, category: find(name) }));
+      const missing = found.filter((item) => !item.category).map((item) => item.name);
+      if (missing.length) errors.push(`outras_categorias: "${missing.join(", ").slice(0, 60)}" não existe`);
+      else input.moreCategories = found.map((item) => item.category!.slug);
+    }
+  }
+  if (v.together) {
+    if (v.together === "-") input.together = [];
+    else {
+      const codes = parts(v.together).map((code) => code.toUpperCase());
+      const missing = codes.filter((code) => !slugBySku.has(code));
+      if (missing.length) errors.push(`compre_junto: código ${missing.join(", ").slice(0, 60)} não existe`);
+      else input.together = codes.map((code) => slugBySku.get(code)!);
+    }
+  }
+  if (v.variations) {
+    if (v.variations === "-") input.variations = [];
+    else {
+      // "Tensão: 110 V, 220 V | Cor: Branco, Preto"
+      const list = parts(v.variations).map((part) => {
+        const at = part.indexOf(":");
+        return { name: at > 0 ? part.slice(0, at).trim() : "", options: (at > 0 ? part.slice(at + 1) : "").split(",").map((option) => option.trim()).filter(Boolean) };
+      });
+      if (list.some((item) => !item.name || !item.options.length)) errors.push("variacoes: use \"Tensão: 110 V, 220 V | Cor: Branco, Preto\"");
+      else input.variations = list;
     }
   }
   if (v.heavy) {
@@ -217,9 +252,10 @@ export function buildRows(rows: readonly CsvRow[], products: readonly StoredProd
   const bySku = new Map(products.map((product) => [product.sku, product]));
   const slugs = new Set(products.map((product) => product.slug));
   const seen = new Set<string>();
+  const slugBySku = new Map(products.map((product) => [product.sku, product.slug]));
   return rows.map((row) => {
     const sku = (row.values.sku ?? "").toUpperCase();
-    const item = buildRow(row, bySku.get(sku), slugs, categories);
+    const item = buildRow(row, bySku.get(sku), slugs, categories, slugBySku);
     if (seen.has(sku)) { item.errors.push("código repetido no arquivo"); item.product = null; }
     seen.add(sku);
     if (item.product) slugs.add(item.product.slug);
@@ -241,6 +277,7 @@ const HEADERS = COLUMNS.map((column) => column.header);
 
 export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<string, { qty: number; min: number }>, categories: readonly Category[]) {
   const names = categoryNames(categories);
+  const skuBySlug = new Map(products.map((product) => [product.slug, product.sku]));
   return toCsv([HEADERS, ...products.map((product) => COLUMNS.map(({ key }) => {
     switch (key) {
       case "category": return names.get(product.category) ?? product.category;
@@ -253,6 +290,9 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
       case "installments": return product.installments ?? "";
       case "active": return product.active ? "sim" : "nao";
       case "specs": return product.specs.map(([label, value]) => `${label}: ${value}`).join(" | ");
+      case "moreCategories": return (product.moreCategories ?? []).map((slug) => names.get(slug) ?? slug).join(" | ");
+      case "together": return (product.together ?? []).flatMap((slug) => skuBySlug.get(slug) ?? []).join(" | ");
+      case "variations": return (product.variations ?? []).map((variation) => `${variation.name}: ${variation.options.join(", ")}`).join(" | ");
       default: return product[key] ?? "";
     }
   }))]);
@@ -260,5 +300,5 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
 
 export const templateCsv = () => toCsv([
   HEADERS,
-  ["EX0001", "Martelo de borracha 60 mm", "Marca do produto", "Ferramentas manuais", "", "unidade", "39,90", "42,90", "49,90", "22,00", 12, 3, "", "0,6", "nao", "", "", "Cabeça de borracha que não marca o piso.", "Texto longo da página do produto (opcional).", "Cabeça: 60 mm | Cabo: Madeira", "sim"],
+  ["EX0001", "Martelo de borracha 60 mm", "Marca do produto", "Ferramentas manuais", "", "unidade", "39,90", "42,90", "49,90", "22,00", 12, 3, "", "0,6", "nao", "", "", "Cabeça de borracha que não marca o piso.", "Texto longo da página do produto (opcional).", "Cabeça: 60 mm | Cabo: Madeira", "", "", "", "sim"],
 ]);

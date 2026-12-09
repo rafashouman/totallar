@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
-import { NO_PHOTO, STORE, discountPercent, findCategory, installmentLabel, money } from "@/components/ferragem/catalog-data";
+import { NO_PHOTO, STORE, discountPercent, findCategory, installmentLabel, isUnavailable, money } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct, readPhoto } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
 
@@ -41,7 +41,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   const product = await getCatalogProduct((await params).slug);
   if (!product) return new Response("Produto não encontrado", { status: 404 });
   const category = findCategory(await getCategories(), product.category);
-  const off = discountPercent(product);
+  const unavailable = isUnavailable(product);
+  const off = unavailable ? 0 : discountPercent(product);
   const photo = await photoDataUrl(product.image || NO_PHOTO);
 
   return new ImageResponse(
@@ -69,16 +70,25 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
             {`${product.brand} · ${category?.name ?? ""}`}
           </div>
           <div style={{ display: "flex", marginTop: 14, fontSize: 56, fontWeight: 800, lineHeight: 1.08 }}>{product.name}</div>
-          {product.listPrice ? (
-            <div style={{ display: "flex", marginTop: 34, fontSize: 30, color: "#545d69", textDecoration: "line-through" }}>{`De ${money(product.listPrice)}`}</div>
+          {unavailable ? (
+            <div style={{ display: "flex", flexDirection: "column", marginTop: 40 }}>
+              <span style={{ fontSize: 54, fontWeight: 800, color: "#545d69" }}>Indisponível no momento</span>
+              <span style={{ fontSize: 30, marginTop: 8 }}>Consulte a loja pelo WhatsApp</span>
+            </div>
           ) : (
-            <div style={{ display: "flex", marginTop: 34 }} />
+            <>
+              {product.listPrice ? (
+                <div style={{ display: "flex", marginTop: 34, fontSize: 30, color: "#545d69", textDecoration: "line-through" }}>{`De ${money(product.listPrice)}`}</div>
+              ) : (
+                <div style={{ display: "flex", marginTop: 34 }} />
+              )}
+              <div style={{ display: "flex", alignItems: "baseline", marginTop: 6 }}>
+                <span style={{ fontSize: 80, fontWeight: 800, color: "#c2410c" }}>{money(product.cashPrice)}</span>
+                <span style={{ fontSize: 30, marginLeft: 16 }}>à vista no Pix</span>
+              </div>
+              <div style={{ display: "flex", fontSize: 32, color: "#17202b" }}>{`ou ${installmentLabel(product)}`}</div>
+            </>
           )}
-          <div style={{ display: "flex", alignItems: "baseline", marginTop: 6 }}>
-            <span style={{ fontSize: 80, fontWeight: 800, color: "#c2410c" }}>{money(product.cashPrice)}</span>
-            <span style={{ fontSize: 30, marginLeft: 16 }}>à vista no Pix</span>
-          </div>
-          <div style={{ display: "flex", fontSize: 32, color: "#17202b" }}>{`ou ${installmentLabel(product)}`}</div>
           <div style={{ display: "flex", marginTop: "auto", fontSize: 28, fontWeight: 700, color: "#17202b" }}>{STORE.name}</div>
         </div>
       </div>

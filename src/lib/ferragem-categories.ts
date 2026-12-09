@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { DEFAULT_CATEGORIES, type Category } from "@/components/ferragem/catalog-data";
+import { dropPhoto } from "@/lib/ferragem-catalog";
 import { getDb } from "@/lib/mongodb";
 
 /**
@@ -74,11 +75,13 @@ export async function saveCategory(category: Omit<Category, "position">, isNew: 
   const before = await categories.findOne({ _id: slug });
   if (!before) return "sumiu";
   const unset: Record<string, ""> = {};
-  for (const key of ["short", "parent"] as const) if (!(key in fields)) unset[key] = "";
+  for (const key of ["short", "parent", "iconImage"] as const) if (!(key in fields)) unset[key] = "";
   await categories.updateOne(
     { _id: slug },
     { $set: { ...fields, updatedAt: now }, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
   );
+  // Ícone enviado que foi trocado ou tirado: apaga o arquivo antigo.
+  if (before.iconImage && before.iconImage !== fields.iconImage) await dropPhoto(before.iconImage);
   // Departamento que troca de ícone: as subcategorias acompanham.
   if (!fields.parent) await categories.updateMany({ parent: slug }, { $set: { icon: fields.icon, updatedAt: now } });
   // Os produtos acompanham quando a categoria muda de lugar na árvore.
@@ -98,15 +101,23 @@ export async function saveCategory(category: Omit<Category, "position">, isNew: 
 
 export type CategoryDeleteResult = "ok" | "sumiu" | { produtos: number } | { subcategorias: number };
 
-/** Só apaga categoria vazia: sem produto e sem subcategoria. */
+/**
+ * Só apaga categoria sem subcategoria e que não é a principal de nenhum produto.
+ * Produto que só tinha esta como categoria extra perde a marcação e continua nas outras.
+ */
 export async function deleteCategory(slug: string): Promise<CategoryDeleteResult> {
   const categories = await collection();
   const children = await categories.countDocuments({ parent: slug });
   if (children) return { subcategorias: children };
-  const products = await (await getDb()).collection("ferragem_produtos").countDocuments({ $or: [{ category: slug }, { subcategory: slug }] });
+  const productList = (await getDb()).collection<{ _id: string; moreCategories?: string[]; updatedAt: Date }>("ferragem_produtos");
+  const products = await productList.countDocuments({ $or: [{ category: slug }, { subcategory: slug }] });
   if (products) return { produtos: products };
-  const result = await categories.deleteOne({ _id: slug });
-  return result.deletedCount ? "ok" : "sumiu";
+  const doc = await categories.findOneAndDelete({ _id: slug });
+  if (!doc) return "sumiu";
+  await productList.updateMany({ moreCategories: slug }, { $pull: { moreCategories: slug }, $set: { updatedAt: new Date() } });
+  await productList.updateMany({ moreCategories: { $size: 0 } }, { $unset: { moreCategories: "" } });
+  if (doc.iconImage) await dropPhoto(doc.iconImage);
+  return "ok";
 }
 
 /** Sobe ou desce uma posição entre as irmãs (mesmo pai). */

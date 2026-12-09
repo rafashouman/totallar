@@ -2,7 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { defaultLabel, parseBanners, type Banner, type HeroSlide } from "@/components/ferragem/banner-model";
-import { discountPercent, productPhotos, toCard } from "@/components/ferragem/catalog-data";
+import { discountPercent, isUnavailable, productPhotos, toCard } from "@/components/ferragem/catalog-data";
 import { getCatalogProduct } from "@/lib/ferragem-catalog";
 import { getDb } from "@/lib/mongodb";
 
@@ -31,7 +31,8 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
   }
   const slides = await Promise.all(banners.map(async (banner): Promise<HeroSlide | null> => {
     const product = await getCatalogProduct(banner.slug);
-    if (!product) return null;
+    // Sem estoque o preço não aparece: o banner (que mostra o preço) fica de fora até repor.
+    if (!product || isUnavailable(product)) return null;
     const photos = productPhotos(product);
     const image = banner.image && photos.includes(banner.image) ? banner.image : photos[0];
     if (!image) return null;

@@ -4,7 +4,7 @@ import {
   Layers, Lightbulb, Lock, Nut, PaintBucket, Plug, Ruler, Scissors, Shovel, ShowerHead, SprayCan, Sprout,
   Toolbox, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
-import { NO_PHOTO, type IconKey, type Product } from "./catalog-data";
+import { NO_PHOTO, type Category, type IconKey, type Product } from "./catalog-data";
 import s from "./ferragem.module.css";
 
 export const ICONS: Record<IconKey, LucideIcon> = {
@@ -14,6 +14,15 @@ export const ICONS: Record<IconKey, LucideIcon> = {
   key: KeyRound, sprout: Sprout, scissors: Scissors, toolbox: Toolbox, fan: Fan, lamp: LampCeiling,
   container: Container, layers: Layers,
 };
+
+/** Ícone da categoria: o enviado pela loja ou, sem ele, o ícone escolhido da lista. Sempre decorativo. */
+export function CategoryIcon({ category, size, className, strokeWidth }: { category: Pick<Category, "icon" | "iconImage">; size: number; className?: string; strokeWidth?: number }) {
+  if (category.iconImage) {
+    return <Image src={category.iconImage} alt="" width={size} height={size} className={className} style={{ objectFit: "contain" }} unoptimized aria-hidden="true" />;
+  }
+  const Icon = ICONS[category.icon];
+  return Icon ? <Icon size={size} className={className} strokeWidth={strokeWidth} aria-hidden="true" /> : null;
+}
 
 /** Foto principal do produto ou, sem foto, a imagem padrão da loja. */
 export function ProductArt({ product, size = "card", priority = false }: { product: Product; size?: "card" | "large"; priority?: boolean }) {

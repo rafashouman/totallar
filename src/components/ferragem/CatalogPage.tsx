@@ -5,10 +5,10 @@ import { JsonLd } from "@/components/JsonLd";
 import { getHeroSlides } from "@/lib/banner-settings";
 import { getCatalog } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
-import { STORE, departments, quickDepartments, siteUrl, productPath, storeWhatsApp, subcategoriesOf, type Category } from "./catalog-data";
+import { STORE, departments, isIn, quickDepartments, siteUrl, productPath, storeWhatsApp, subcategoriesOf, type Category } from "./catalog-data";
 import { CatalogBrowser } from "./CatalogBrowser";
 import { HeroCarousel } from "./HeroCarousel";
-import { ICONS } from "./ProductArt";
+import { CategoryIcon } from "./ProductArt";
 import s from "./ferragem.module.css";
 
 const SITE = siteUrl;
@@ -23,11 +23,11 @@ export async function CatalogPage({ category }: { category?: Category }) {
   const QUICK = category ? [] : quickDepartments(allCategories, PRODUCTS);
   const TICKER = [...TICKER_BASE, ...CATEGORIES.map((item) => item.name)];
   const subcategories = category ? subcategoriesOf(allCategories, category.slug) : [];
-  const products = category ? PRODUCTS.filter((product) => product.category === category.slug) : PRODUCTS;
+  // Produto com várias categorias aparece em todas; a principal continua sendo a do link de navegação.
+  const products = category ? PRODUCTS.filter((product) => isIn(product, category.slug, allCategories)) : PRODUCTS;
   const path = category ? `${STORE.basePath}/categoria/${category.slug}` : (STORE.basePath || "/");
   const slides = category ? [] : await getHeroSlides();
   const categoryIndex = category ? CATEGORIES.findIndex((item) => item.slug === category.slug) + 1 : 0;
-  const CategoryIcon = category ? ICONS[category.icon] : null;
 
   return (
     <>
@@ -62,7 +62,7 @@ export async function CatalogPage({ category }: { category?: Category }) {
                   link a quem precisa.
                 </p>
               </div>
-              {CategoryIcon && <CategoryIcon className={s.catHeroIcon} strokeWidth={1} aria-hidden="true" />}
+              <CategoryIcon category={category} size={120} className={s.catHeroIcon} strokeWidth={1} />
             </div>
           </div>
         </section>
@@ -138,13 +138,12 @@ export async function CatalogPage({ category }: { category?: Category }) {
             </div>
             <ul className={s.catTiles}>
               {QUICK.map((item, index) => {
-                const Icon = ICONS[item.icon];
-                const total = PRODUCTS.filter((product) => product.category === item.slug).length;
+                const total = PRODUCTS.filter((product) => isIn(product, item.slug, allCategories)).length;
                 return (
                   <li key={item.slug} data-reveal style={{ "--i": index % 4 } as React.CSSProperties}>
                     <Link href={`${STORE.basePath}/categoria/${item.slug}`} className={s.catTile} data-spot>
                       <span className={s.catTileNum} aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-                      <Icon className={s.catTileIcon} size={30} strokeWidth={1.5} aria-hidden="true" />
+                      <CategoryIcon category={item} className={s.catTileIcon} size={30} strokeWidth={1.5} />
                       <span className={s.catTileName}>{item.name}<small>{total} produtos</small></span>
                       <span className={s.catTileArrow} aria-hidden="true"><ArrowUpRight size={18} /></span>
                     </Link>

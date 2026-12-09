@@ -4,13 +4,13 @@ import { notFound } from "next/navigation";
 import { CreditCard, Info, MessageCircle, Weight } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import {
-  STORE, siteUrl, findCategory, installmentLabel, money, productPath, productPhotos, storeWhatsApp, type Product,
+  STORE, siteUrl, findCategory, installmentLabel, isUnavailable, money, productPath, productPhotos, storeWhatsApp, type Product,
 } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
 import { AddToCart } from "@/components/ferragem/AddToCart";
 import { DeliveryCheck } from "@/components/ferragem/DeliveryCheck";
-import { InstallmentsTable, PriceBlock } from "@/components/ferragem/ProductCard";
+import { AskAvailability, InstallmentsTable, PriceBlock } from "@/components/ferragem/ProductCard";
 import { ProductArt } from "@/components/ferragem/ProductArt";
 import { ProductGallery } from "@/components/ferragem/ProductGallery";
 import { ProductRow } from "@/components/ferragem/ProductRow";
@@ -31,7 +31,9 @@ export async function generateStaticParams() {
   return (await getCatalog()).map((product) => ({ slug: product.slug }));
 }
 
+/** Sem estoque, o preço não aparece em lugar nenhum: nem na página, nem na prévia do link. */
 function priceLine(product: Product) {
+  if (isUnavailable(product)) return "Indisponível no momento: consulte a loja.";
   return `${money(product.cashPrice)} à vista no Pix ou ${installmentLabel(product)}.`;
 }
 
@@ -63,9 +65,10 @@ export default async function ProductPage({ params }: Props) {
   const photos = productPhotos(product);
   const path = productPath(product);
   const catalog = await getCatalog();
-  const together = goesWith(product.slug, catalog);
-  const similar = similarTo(product, catalog, together);
-  const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})\n${money(product.cashPrice)} à vista\n${SITE}${path}`;
+  const unavailable = isUnavailable(product);
+  const together = goesWith(product, catalog);
+  const similar = similarTo(product, catalog, categories, together);
+  const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})${unavailable ? "" : `\n${money(product.cashPrice)} à vista`}\n${SITE}${path}`;
 
   return (
     <>
@@ -80,13 +83,17 @@ export default async function ProductPage({ params }: Props) {
           brand: { "@type": "Brand", name: product.brand },
           image: `${SITE}${path}/imagem`,
           url: `${SITE}${path}`,
-          offers: {
-            "@type": "Offer",
-            price: (product.cashPrice / 100).toFixed(2),
-            priceCurrency: "BRL",
-            url: `${SITE}${path}`,
-            seller: { "@type": "Organization", name: STORE.name },
-          },
+          // Sem estoque, não publica preço (a página também não mostra).
+          ...(unavailable ? {} : {
+            offers: {
+              "@type": "Offer",
+              price: (product.cashPrice / 100).toFixed(2),
+              priceCurrency: "BRL",
+              availability: "https://schema.org/InStock",
+              url: `${SITE}${path}`,
+              seller: { "@type": "Organization", name: STORE.name },
+            },
+          }),
         }}
       />
       <JsonLd
@@ -121,18 +128,30 @@ export default async function ProductPage({ params }: Props) {
             <h1 className={s.productTitle}>{product.name}</h1>
             {product.summary && <p className={s.productSummary}>{product.summary}</p>}
 
-            <PriceBlock product={product} />
-            <InstallmentsTable product={product} />
-            <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado pelo link de pagamento que a loja envia, ou na maquininha, na entrega ou na loja.</span></p>
-            {product.heavy && (
-              <p className={s.heavyNote}>
-                <Weight size={18} aria-hidden="true" />
-                <span>Produto pesado: frete de {money(STORE.heavyFreight)} na entrega. Retirando na loja, não tem frete.</span>
-              </p>
-            )}
+            {unavailable ? (
+              <>
+                <div className={s.unavailableBox}>
+                  <strong>Indisponível no momento</strong>
+                  <p>Este produto está sem estoque no site. A loja pode ter reposição ou um similar: fale com ela.</p>
+                </div>
+                <AskAvailability product={product} />
+              </>
+            ) : (
+              <>
+                <PriceBlock product={product} />
+                <InstallmentsTable product={product} />
+                <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado pelo link de pagamento que a loja envia, ou na maquininha, na entrega ou na loja.</span></p>
+                {product.heavy && (
+                  <p className={s.heavyNote}>
+                    <Weight size={18} aria-hidden="true" />
+                    <span>Produto pesado: frete de {money(STORE.heavyFreight)} na entrega. Retirando na loja, não tem frete.</span>
+                  </p>
+                )}
 
-            <AddToCart key={product.slug} product={product} />
-            <DeliveryCheck heavy={Boolean(product.heavy)} />
+                <AddToCart key={product.slug} product={product} />
+                <DeliveryCheck heavy={Boolean(product.heavy)} />
+              </>
+            )}
 
             <a className={s.ask} href={storeWhatsApp(askMessage)} target="_blank" rel="noopener noreferrer">
               <MessageCircle size={18} aria-hidden="true" />Tirar dúvida sobre este produto
@@ -145,6 +164,9 @@ export default async function ProductPage({ params }: Props) {
                 <div><dt>Marca</dt><dd>{product.brand}</dd></div>
                 {product.specs.map(([label, value]) => (
                   <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+                ))}
+                {(product.variations ?? []).filter((variation) => variation.options.length > 0).map((variation) => (
+                  <div key={`variacao-${variation.name}`}><dt>{variation.name}</dt><dd>{variation.options.join(", ")}</dd></div>
                 ))}
                 {product.weight && !product.specs.some(([label]) => label.toLowerCase() === "peso") && (
                   <div><dt>Peso</dt><dd>{weightInput(product.weight)} kg</dd></div>
@@ -164,7 +186,7 @@ export default async function ProductPage({ params }: Props) {
           </div>
         </div>
 
-        <ProductRow id="leve-junto" title="Leve junto" products={together} />
+        <ProductRow id="leve-junto" title="Compre junto" products={together} />
         <ProductRow id="parecidos" title={category ? `Veja também em ${category.name.toLowerCase()}` : "Veja também"} products={similar} />
 
         <p className={s.notice}>

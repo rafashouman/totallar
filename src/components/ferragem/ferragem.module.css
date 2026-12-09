@@ -3357,3 +3357,141 @@
 .orderPay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .payHint { display: flex; gap: 8px; margin: 10px 0 0; color: var(--muted); font-size: 0.88rem; }
 .payHint svg { flex: none; margin-top: 2px; color: var(--accent-text); }
+
+/* ——— Produto sem estoque: sem preço, com o botão para consultar a loja */
+.cardBadge[data-tone="muted"] {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+
+.card[data-unavailable] .cardArt { opacity: 0.6; }
+
+.unavailable {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.askAvailability,
+.askAvailabilityCompact {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 4px;
+  background: var(--wa);
+  color: var(--wa-ink);
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  transition: background 0.2s, transform 0.15s;
+}
+
+.askAvailability {
+  min-height: 58px;
+  margin-top: 18px;
+  padding: 12px 18px;
+  font-size: 1.02rem;
+}
+
+.askAvailabilityCompact {
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.askAvailability:hover,
+.askAvailabilityCompact:hover { background: var(--wa-hot); }
+.askAvailability svg,
+.askAvailabilityCompact svg { flex: none; }
+
+.unavailableBox {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+}
+
+.unavailableBox strong { display: block; font-size: 1.2rem; }
+.unavailableBox p { margin: 6px 0 0; color: var(--muted); }
+
+.quickAdd:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.quickAdd:disabled:hover {
+  border-color: var(--line-2);
+  background: transparent;
+  color: var(--ink);
+}
+
+.primary:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.stockHint {
+  margin: 0 0 10px;
+  color: var(--accent-text);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+/* ——— Escolha da variação (tensão, cor…) */
+.variant {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.variant legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.variantOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.variantOptions label { position: relative; }
+
+.variantOptions input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.variantOptions span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.variantOptions input:checked + span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.variantOptions input:focus-visible + span {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.variantOptions label:hover span { border-color: var(--accent); }
+
+.cartVariant {
+  margin: 2px 0 0;
+  font-weight: 700;
+}

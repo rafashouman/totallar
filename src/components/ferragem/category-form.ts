@@ -17,7 +17,10 @@ export const ICON_KEYS = Object.keys(ICON_LABELS) as IconKey[];
 
 export const CATEGORY_LIMITS = { name: 40, short: 18 } as const;
 
-export type CategoryInput = { slug: string; name: string; short: string; icon: string; parent: string; menu: boolean };
+export type CategoryInput = { slug: string; name: string; short: string; icon: string; parent: string; menu: boolean; /** Ícone enviado (/fotos/….webp) ou vazio. */ iconImage: string };
+
+/** Ícone enviado pelo painel: fica no banco, como as fotos dos produtos. */
+export const ICON_IMAGE = /^\/fotos\/[a-f0-9]{24}\.webp$/;
 export type CategoryErrors = Partial<Record<keyof CategoryInput, string>>;
 
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -30,6 +33,7 @@ export function toCategoryInput(category?: Category, parent = ""): CategoryInput
     icon: category?.icon ?? "toolbox",
     parent: category?.parent ?? parent,
     menu: category ? inMenu(category) : true,
+    iconImage: category?.iconImage ?? "",
   };
 }
 
@@ -57,13 +61,15 @@ export function fromCategoryInput(raw: Partial<CategoryInput>, list: readonly Ca
     else if (list.some((category) => category.parent === slug)) errors.parent = "Este departamento tem subcategorias: ele não pode virar subcategoria.";
   }
   if (!parent && !ICON_KEYS.includes(icon)) errors.icon = "Escolha um ícone.";
+  const iconImage = parent ? "" : line(raw.iconImage, 60);
+  if (iconImage && !ICON_IMAGE.test(iconImage)) errors.iconImage = "Envie o ícone de novo.";
   const menu = raw.menu !== false;
 
   if (Object.keys(errors).length) return { category: null, errors };
   // Subcategoria herda o ícone do departamento: guarda o dele para a lista nunca ficar sem ícone.
   const inherited = parent ? list.find((category) => category.slug === parent)!.icon : icon;
   return {
-    category: { slug, name, ...(short && !parent ? { short } : {}), icon: inherited, ...(parent ? { parent } : {}), menu },
+    category: { slug, name, ...(short && !parent ? { short } : {}), icon: inherited, ...(parent ? { parent } : {}), menu, ...(iconImage ? { iconImage } : {}) },
     errors,
   };
 }

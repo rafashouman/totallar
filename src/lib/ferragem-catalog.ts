@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 import { Binary } from "mongodb";
-import { unstable_cache } from "next/cache";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { productPhotos, toCard, type Product } from "@/components/ferragem/catalog-data";
 import { replaceMainPhoto, type AdminProduct, type StoredProduct } from "@/components/ferragem/product-form";
 import { getDb } from "@/lib/mongodb";
@@ -13,9 +13,13 @@ import { getDb } from "@/lib/mongodb";
  * O site lê com cache; salvar no painel chama `updateTag(CATALOG_TAG)` e a loja atualiza na hora.
  */
 export const CATALOG_TAG = "ferragem-produtos";
+/** Saldo de estoque que a loja mostra (indisponível e limite do carrinho). Muda mais que o catálogo: cache próprio. */
+export const STOCK_TAG = "ferragem-estoque";
+/** Prefixo das coleções de estoque desta loja (`ferragem_estoque`, `ferragem_estoque_mov`). */
+export const STOCK_BASE = "ferragem";
 const COLLECTION = "ferragem_produtos";
 const PHOTOS = "ferragem_fotos";
-const OPTIONAL = ["subcategory", "listPrice", "installments", "badge", "image", "images", "heavy", "description", "barcode", "weight", "costPrice"] as const;
+const OPTIONAL = ["subcategory", "listPrice", "installments", "badge", "image", "images", "heavy", "description", "barcode", "weight", "costPrice", "moreCategories", "together", "variations"] as const;
 
 type ProductDoc = Omit<StoredProduct, "slug"> & { _id: string; active: boolean; position: number; updatedAt: Date };
 
@@ -27,6 +31,33 @@ const toProduct = (doc: ProductDoc): Product => {
 };
 
 const collection = async () => (await getDb()).collection<ProductDoc>(COLLECTION);
+const stockLevels = async () => (await getDb()).collection<{ _id: string; qty: number }>(`${STOCK_BASE}_estoque`);
+
+/** Saldo por código, só dos produtos com controle de estoque. */
+async function stockBySku(skus?: readonly string[]): Promise<Record<string, number>> {
+  const docs = await (await stockLevels()).find(skus ? { _id: { $in: [...skus] } } : {}, { projection: { qty: 1 } }).toArray();
+  return Object.fromEntries(docs.map((doc) => [doc._id, Math.max(0, Number(doc.qty) || 0)]));
+}
+
+const readStockMap = unstable_cache(() => stockBySku(), ["ferragem-estoque-loja"], { tags: [STOCK_TAG], revalidate: 60 });
+
+/** Saldo de agora, sem cache: o servidor confere o pedido com ele. */
+export const currentStock = (skus: readonly string[]) => stockBySku(skus);
+
+/** A loja volta a ler o estoque. Chame depois de qualquer entrada, saída ou baixa de pedido. */
+export const refreshStoreStock = () => revalidateTag(STOCK_TAG, { expire: 0 });
+
+/** Sem banco de estoque, a loja segue sem limite (como antes do controle). */
+async function storeStock(): Promise<Record<string, number>> {
+  try {
+    return await readStockMap();
+  } catch {
+    return {};
+  }
+}
+
+const withStock = <T extends Product>(product: T, stock: Record<string, number>): T =>
+  product.sku in stock ? { ...product, stock: stock[product.sku] } : product;
 
 // Cada item do cache do Next cabe em 2 MB: a lista vai sem ficha técnica e textos longos; a página do produto lê o dela.
 // Erro de banco não entra no cache: a função lança e quem chama usa o plano B.
@@ -43,7 +74,8 @@ const readCatalog = unstable_cache(
 /** Produtos ativos, na ordem do painel, sem ficha técnica. Nunca falha: sem banco, devolve lista vazia. */
 export async function getCatalog(): Promise<Product[]> {
   try {
-    return await readCatalog();
+    const [products, stock] = await Promise.all([readCatalog(), storeStock()]);
+    return products.map((product) => withStock(product, stock));
   } catch {
     return [];
   }
@@ -62,7 +94,8 @@ const readProduct = unstable_cache(
 export async function getCatalogProduct(slug: string): Promise<Product | undefined> {
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return undefined;
   try {
-    return (await readProduct(slug)) ?? undefined;
+    const [product, stock] = await Promise.all([readProduct(slug), storeStock()]);
+    return product ? withStock(product, stock) : undefined;
   } catch {
     return undefined;
   }
@@ -163,10 +196,11 @@ export async function readPhoto(path: string): Promise<Buffer | null> {
   return doc ? Buffer.from(doc.data.value()) : null;
 }
 
-/** Apaga a foto só se nenhum outro produto (uma cópia, por exemplo) ainda usa. */
+/** Apaga a foto só se nenhum outro produto (uma cópia, por exemplo) nem categoria (ícone) ainda usa. */
 export async function dropPhoto(path: string) {
   const id = photoId(path);
   if (!id || (await (await collection()).findOne({ $or: [{ image: path }, { images: path }] }, { projection: { _id: 1 } }))) return;
+  if (await (await getDb()).collection("ferragem_categorias").findOne({ iconImage: path }, { projection: { _id: 1 } })) return;
   await (await photos()).deleteOne({ _id: id });
 }
 

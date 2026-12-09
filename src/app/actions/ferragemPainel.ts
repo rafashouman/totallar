@@ -8,7 +8,7 @@ import { NOTE_PANEL_MAX, ORDER_STATUSES, type OrderStatus } from "@/components/f
 import type { StockResult, StockSnapshot } from "@/components/gestao/model";
 import { checkCredentials, endSession, hasSession, panelConfigured, startSession } from "@/lib/ferragem-auth";
 import { createResetToken, customers } from "@/lib/customer-auth";
-import { adminSkus } from "@/lib/ferragem-catalog";
+import { adminSkus, refreshStoreStock } from "@/lib/ferragem-catalog";
 import { getDeliverySettings, quoteDelivery, saveDeliverySettings } from "@/lib/delivery-settings";
 import { moveStock, readStock, setStockMin } from "@/lib/gestao-stock";
 import { mailReady, sendOrderEmail, siteOrigin } from "@/lib/mail";
@@ -217,7 +217,9 @@ export async function listFerragemStock(): Promise<StockSnapshot | null> {
 
 export async function moveFerragemStock(key: string, delta: number, reason: string): Promise<StockResult> {
   if (!(await hasSession())) return "expirou";
-  return moveStock(STOCK_BASE, await adminSkus(), key, delta, reason);
+  const result = await moveStock(STOCK_BASE, await adminSkus(), key, delta, reason);
+  if (result === "ok") refreshStoreStock();
+  return result;
 }
 
 export async function setFerragemStockMin(key: string, min: number): Promise<StockResult> {
