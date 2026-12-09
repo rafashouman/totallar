@@ -8,7 +8,7 @@ import { loadCart, sendFerragemOrder } from "@/app/actions/ferragemPedidos";
 import { AddressFields } from "./AddressFields";
 import { accountHint } from "./account-hint";
 import {
-  STORE, cartInstallmentLimit, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, stockLimit, storeWhatsApp, validVariant, variantLabel,
+  STORE, cartInstallmentLimit, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, stockLimit, storeWhatsApp, validVariant, variantLabel, withVariantPrice,
   type Product,
 } from "./catalog-data";
 import {
@@ -43,7 +43,8 @@ export function CartView() {
   const lines = items.flatMap((item) => {
     const product = catalog?.get(item.slug);
     const picks = product && validVariant(product, item.variant ?? []);
-    return product && picks ? [{ product, qty: item.qty, key: lineKey(item), variant: variantLabel(product, picks) }] : [];
+    // O preço da linha é o da opção escolhida, quando a variação muda o preço.
+    return product && picks ? [{ product: withVariantPrice(product, picks), qty: item.qty, key: lineKey(item), variant: variantLabel(product, picks) }] : [];
   });
 
   // Preço e disponibilidade de agora. Roda de novo quando entra ou sai um produto.

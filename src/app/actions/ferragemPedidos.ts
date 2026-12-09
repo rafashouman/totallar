@@ -6,7 +6,7 @@ import { currentCustomer } from "@/lib/customer-auth";
 import { quoteDelivery } from "@/lib/delivery-settings";
 import { newCode, openRetention, orders } from "@/lib/orders";
 import {
-  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, isUnavailable, mapsLink, orderMessage, readPlan, storeWhatsApp, validVariant, variantLabel,
+  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, isUnavailable, mapsLink, orderMessage, readPlan, storeWhatsApp, validVariant, variantLabel, withVariantPrice,
   type Delivery, type Product,
 } from "@/components/ferragem/catalog-data";
 import { forCart } from "@/components/ferragem/suggestions";
@@ -79,7 +79,8 @@ export async function sendFerragemOrder(input: {
     }
     const picks = validVariant(product, item.variant ?? []);
     if (!picks) return { ok: false, error: `As opções de ${product.name} mudaram. Tire do carrinho e escolha de novo.` };
-    lines.push({ product, qty, variant: variantLabel(product, picks) });
+    // Preço da opção escolhida (quando a variação muda o preço), sempre o do catálogo, nunca o do navegador.
+    lines.push({ product: withVariantPrice(product, picks), qty, variant: variantLabel(product, picks) });
   }
 
   // Estoque de agora, sem cache: o carrinho nunca passa do saldo. Sem resposta do banco, vale o da loja (cache curto).

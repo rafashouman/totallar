@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { deleteFerragemProduct, saveFerragemProduct, setFerragemProductActive } from "@/app/actions/ferragemProdutos";
 import g from "@/components/gestao/gestao.module.css";
-import { STORE, categoryNames, directPlaces, discountPercent, installmentText, installmentsFor, money, productPath, type Category } from "./catalog-data";
+import { STORE, categoryNames, directPlaces, discountPercent, hasPriceRange, installmentText, installmentsFor, money, productPath, type Category } from "./catalog-data";
 import { download, normalize } from "./panel-utils";
 import { PhotoManager } from "./PhotoManager";
 import { CategoriesField, TogetherPicker, VariationsPicker } from "./ProductPickers";
@@ -227,10 +227,18 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
               />
             </div>
             <label>Unidade<input value={editing.input.unit} maxLength={LIMITS.unit} onChange={(e) => update("unit", e.target.value)} placeholder="unidade, kit, rolo, saco" /></label>
-            <label>Preço &quot;de&quot; (opcional)<input inputMode="decimal" value={editing.input.listPrice} onChange={(e) => update("listPrice", e.target.value)} placeholder="59,90" />{err("listPrice")}</label>
-            <label>À vista (Pix)<input inputMode="decimal" value={editing.input.cashPrice} onChange={(e) => update("cashPrice", e.target.value)} placeholder="44,90" />{err("cashPrice")}</label>
-            <label>Total no cartão<input inputMode="decimal" value={editing.input.cardPrice} onChange={(e) => update("cardPrice", e.target.value)} placeholder="47,90" />{err("cardPrice")}</label>
-            <InstallmentsSelect cardPrice={editing.input.cardPrice} value={editing.input.installments} onChange={(value) => update("installments", value)} error={err("installments")} />
+            {editing.input.priceBy ? (
+              <p className={g.wide}>
+                <small>O preço vem das opções de <b>{editing.input.priceBy}</b>, em Variações, mais abaixo. Na loja aparece &quot;a partir de&quot; com o menor preço.</small>
+              </p>
+            ) : (
+              <>
+                <label>Preço &quot;de&quot; (opcional)<input inputMode="decimal" value={editing.input.listPrice} onChange={(e) => update("listPrice", e.target.value)} placeholder="59,90" />{err("listPrice")}</label>
+                <label>À vista (Pix)<input inputMode="decimal" value={editing.input.cashPrice} onChange={(e) => update("cashPrice", e.target.value)} placeholder="44,90" />{err("cashPrice")}</label>
+                <label>Total no cartão<input inputMode="decimal" value={editing.input.cardPrice} onChange={(e) => update("cardPrice", e.target.value)} placeholder="47,90" />{err("cardPrice")}</label>
+              </>
+            )}
+            <InstallmentsSelect cardPrice={editing.input.priceBy ? highestCard(editing.input) : editing.input.cardPrice} value={editing.input.installments} onChange={(value) => update("installments", value)} error={err("installments")} />
             <label>Selo (opcional)<input value={editing.input.badge} maxLength={LIMITS.badge} onChange={(e) => update("badge", e.target.value)} placeholder="Oferta, Mais procurado" /></label>
             <div className={g.wide}>
               <PhotoManager input={editing.input} uploading={uploading} onUpload={upload} onChange={setPhotos} />
@@ -250,13 +258,23 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
             <label className={g.wide}>Especificações (uma por linha, &quot;Nome: valor&quot;)<textarea rows={4} value={editing.input.specs} onChange={(e) => update("specs", e.target.value)} placeholder={"Peso: 23 g\nCura: 10 min"} />{err("specs")}</label>
             <label className={g.check}><input type="checkbox" checked={editing.input.heavy} onChange={(e) => update("heavy", e.target.checked)} />Produto pesado ou volumoso (cobra o frete da entrega)</label>
             <div className={g.wide}>
-              <VariationsPicker types={variations ?? []} value={editing.input.variations} onChange={(value) => update("variations", value)} onManage={onVariations} error={err("variations")} />
+              <VariationsPicker
+                types={variations ?? []}
+                value={editing.input.variations}
+                onChange={(value) => update("variations", value)}
+                onManage={onVariations}
+                error={err("variations")}
+                pricing={{ priceBy: editing.input.priceBy, optionPrices: editing.input.optionPrices }}
+                onPricing={(value) => setEditing((current) => current && { ...current, input: { ...current.input, ...value }, errors: { ...current.errors, optionPrices: undefined, cashPrice: undefined, cardPrice: undefined, listPrice: undefined } })}
+                basePrice={{ cash: editing.input.cashPrice, card: editing.input.cardPrice, list: editing.input.listPrice }}
+                priceError={err("optionPrices")}
+              />
             </div>
             <div className={g.wide}>
               <TogetherPicker products={list} self={editing.input.slug || slugify(editing.input.name)} value={editing.input.together} onChange={(value) => update("together", value)} error={err("together")} />
             </div>
           </div>
-          {preview && <p className={g.sub}>Na loja: <b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice, preview.installments)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
+          {preview && <p className={g.sub}>Na loja: {hasPriceRange(preview) ? "a partir de " : ""}<b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice, preview.installments)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
           <div className={g.formActions}>
             <button type="submit" className={g.primary} disabled={busy === "form" || Boolean(uploading)}>{busy === "form" ? "Salvando…" : "Salvar na loja"}</button>
             <button type="button" className={g.ghost} onClick={() => { formId.current += 1; setEditing(null); }}>Cancelar</button>
@@ -286,7 +304,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
               {shown.slice(0, limit).map((product) => (
                 <tr key={product.slug} data-state={product.active ? "ok" : "sem-controle"}>
                   <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category) ?? "Sem departamento"}{product.subcategory ? ` › ${categoryName.get(product.subcategory) ?? ""}` : ""}{product.moreCategories?.length ? ` (+${product.moreCategories.length})` : ""} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}{product.variations?.length ? ` · ${product.variations.map((variation) => variation.name).join(", ")}` : ""}</small></th>
-                  <td className={g.num}>{money(product.cashPrice)}{product.listPrice ? <small className={g.strike}>{money(product.listPrice)}</small> : null}</td>
+                  <td className={g.num}>{hasPriceRange(product) ? <small>a partir de</small> : null}{money(product.cashPrice)}{product.listPrice ? <small className={g.strike}>{money(product.listPrice)}</small> : null}</td>
                   <td>{installmentText(product.cardPrice, product.installments)}</td>
                   <td><span className={g.badge} data-state={product.active ? "ok" : "sem-controle"}>{product.active ? "Na loja" : "Fora da loja"}</span></td>
                   <td className={g.actions}>
@@ -305,6 +323,12 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
       {shown.length > limit && <p><button type="button" className={g.ghost} onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({shown.length - limit})</button></p>}
     </section>
   );
+}
+
+/** Maior preço no cartão entre as opções: o limite de parcelas vale para todas. */
+function highestCard(input: ProductInput) {
+  const values = Object.values(input.optionPrices).map((price) => parseMoney(price.card)).filter((value): value is number => typeof value === "number");
+  return values.length ? (Math.max(...values) / 100).toFixed(2).replace(".", ",") : "";
 }
 
 /**

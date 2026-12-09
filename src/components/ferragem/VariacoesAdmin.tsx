@@ -6,7 +6,7 @@ import { deleteFerragemVariation, moveFerragemVariation, saveFerragemVariation }
 import g from "@/components/gestao/gestao.module.css";
 import type { AdminProduct } from "./product-form";
 import { LIMITS } from "./product-form";
-import { fromVariationInput, toVariationInput, type VariationErrors, type VariationInput, type VariationType } from "./variation-form";
+import { fromVariationInput, splitOptions, toVariationInput, type VariationErrors, type VariationInput, type VariationType } from "./variation-form";
 
 type Editing = { mode: "novo" | "editar"; input: VariationInput; errors: VariationErrors };
 
@@ -35,11 +35,18 @@ export function VariacoesAdmin({ types, products, reload, onExpired }: {
     setEditing((current) => current && { ...current, input: { ...current.input, ...patch }, errors: {} });
   }
 
+  /** Junta as opções digitadas (várias de uma vez, separadas por vírgula ou ponto e vírgula), sem repetir. */
+  function withTyped(options: readonly string[]) {
+    const next = [...options];
+    for (const text of splitOptions(option)) {
+      if (!next.some((item) => item.toLowerCase() === text.toLowerCase())) next.push(text);
+    }
+    return next;
+  }
+
   function addOption() {
     if (!editing) return;
-    const text = option.replace(/\s+/g, " ").trim().slice(0, LIMITS.optionText);
-    if (!text) return;
-    if (!editing.input.options.some((item) => item.toLowerCase() === text.toLowerCase())) update({ options: [...editing.input.options, text] });
+    update({ options: withTyped(editing.input.options) });
     setOption("");
   }
 
@@ -52,9 +59,8 @@ export function VariacoesAdmin({ types, products, reload, onExpired }: {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
-    // Opção digitada e não incluída ainda: entra junto.
-    const typed = option.trim();
-    const input = typed && !editing.input.options.includes(typed) ? { ...editing.input, options: [...editing.input.options, typed] } : editing.input;
+    // Opções digitadas e não incluídas ainda: entram junto.
+    const input = { ...editing.input, options: withTyped(editing.input.options) };
     const isNew = editing.mode === "novo";
     const check = fromVariationInput(input, list, isNew);
     if (!check.type) { setEditing({ ...editing, input, errors: check.errors }); return; }
@@ -125,7 +131,7 @@ export function VariacoesAdmin({ types, products, reload, onExpired }: {
           <h2 id="gestao-variacoes" className={g.title}>Variações</h2>
           <p className={g.sub}>
             Tipos de variação (como Tensão, Cor ou Litros) e as opções de cada um. No cadastro do produto você marca quais variações ele tem e quais opções;
-            na loja o cliente escolhe uma opção de cada antes de pôr no carrinho, e a escolha vai escrita no pedido. O preço e o estoque são os do produto.
+            na loja o cliente escolhe uma opção de cada antes de pôr no carrinho, e a escolha vai escrita no pedido. Se o preço muda conforme a opção, ele é definido no cadastro do produto. O estoque é o do produto.
           </p>
         </div>
         <div className={g.formActions}>
@@ -150,10 +156,10 @@ export function VariacoesAdmin({ types, products, reload, onExpired }: {
                 {editing.input.options.length === 0 && <li><small>Nenhuma opção ainda.</small></li>}
               </ul>
               <div className={g.addRow} style={{ marginTop: 8 }}>
-                <input id="variacao-opcao" value={option} maxLength={LIMITS.optionText} onChange={(e) => setOption(e.target.value)} onKeyDown={onOptionKey} placeholder="Ex.: 220 V, Azul, 18 L" />
-                <button type="button" className={g.ghost} onClick={addOption}>+ Incluir opção</button>
+                <input id="variacao-opcao" value={option} maxLength={2000} onChange={(e) => setOption(e.target.value)} onKeyDown={onOptionKey} placeholder="Ex.: 110 V, 220 V; Bivolt" />
+                <button type="button" className={g.ghost} onClick={addOption}>+ Incluir opções</button>
               </div>
-              <small>Digite e toque em Enter para incluir. Até {LIMITS.options} opções.</small>
+              <small>Dá para incluir várias de uma vez, separando por vírgula ou ponto e vírgula (110 V, 220 V; Bivolt). Vírgula entre números fica no valor: 0,9 L é uma opção só. Toque em Enter para incluir. Até {LIMITS.options} opções.</small>
               {err("options")}
             </div>
           </div>

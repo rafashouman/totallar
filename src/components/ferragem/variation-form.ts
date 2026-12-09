@@ -16,6 +16,14 @@ export const DEFAULT_VARIATIONS: Omit<VariationType, "position">[] = [
   { slug: "cor", name: "Cor", options: ["Branco", "Preto", "Cinza", "Azul", "Vermelho", "Amarelo", "Verde", "Marrom"] },
 ];
 
+/**
+ * Várias opções de uma vez: "110 V, 220 V; Bivolt". Separa por ";" e por vírgula, menos a vírgula decimal
+ * entre dois números ("0,9 L" continua uma opção só).
+ */
+export function splitOptions(text: string): string[] {
+  return text.split(/;|,(?!\d)|(?<!\d),/).map((part) => line(part, LIMITS.optionText)).filter(Boolean);
+}
+
 export type VariationInput = { slug: string; name: string; options: string[] };
 export type VariationErrors = Partial<Record<keyof VariationInput, string>>;
 

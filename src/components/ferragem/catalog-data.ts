@@ -221,8 +221,14 @@ export type Product = {
   stock?: number;
 };
 
-/** Um tipo de variação usado no produto, com as opções que ele tem. */
-export type Variation = { name: string; options: string[] };
+/** Preço de uma opção, em centavos. Mesmo formato do preço do produto. */
+export type OptionPrice = { option: string; cashPrice: number; cardPrice: number; listPrice?: number };
+
+/**
+ * Um tipo de variação usado no produto, com as opções que ele tem. Com `prices`, cada opção tem preço próprio
+ * (no máximo uma variação por produto muda o preço); o preço do produto passa a ser o da opção mais barata.
+ */
+export type Variation = { name: string; options: string[]; prices?: OptionPrice[] };
 
 /** O que a lista de produtos precisa: sem ficha técnica e textos longos, para o catálogo grande abrir rápido. */
 export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, installments, summary, badge, image, heavy, moreCategories, together, variations, stock }: Product): Product => ({
@@ -253,6 +259,36 @@ export function validVariant(product: Pick<Product, "variations">, picks: unknow
   const chosen = Array.isArray(picks) ? picks : [];
   if (chosen.length !== list.length) return null;
   return list.every((variation, index) => typeof chosen[index] === "string" && variation.options.includes(chosen[index])) ? (chosen as string[]) : null;
+}
+
+/** A variação que muda o preço, com a posição dela entre as variações do produto. */
+export function pricedVariation(product: Pick<Product, "variations">) {
+  const list = variationsOf(product);
+  const index = list.findIndex((variation) => variation.prices?.length);
+  return index < 0 ? null : { index, variation: list[index] };
+}
+
+/** Preço de cada opção da variação que muda o preço. Opção sem preço próprio usa o do produto. */
+export function optionPrices(product: Pick<Product, "variations" | "cashPrice" | "cardPrice" | "listPrice">) {
+  const priced = pricedVariation(product);
+  if (!priced) return [];
+  return priced.variation.options.map((option) => {
+    const own = priced.variation.prices?.find((price) => price.option === option);
+    return own ?? { option, cashPrice: product.cashPrice, cardPrice: product.cardPrice, ...(product.listPrice ? { listPrice: product.listPrice } : {}) };
+  });
+}
+
+/** O preço muda conforme a opção: card e página mostram "a partir de". */
+export const hasPriceRange = (product: Pick<Product, "variations" | "cashPrice" | "cardPrice" | "listPrice">) =>
+  new Set(optionPrices(product).map((price) => price.cashPrice)).size > 1;
+
+/** O produto com o preço da opção escolhida (escolhas na ordem das variações). Sem escolha, fica o preço do produto. */
+export function withVariantPrice<T extends Product>(product: T, picks?: readonly string[]): T {
+  const priced = pricedVariation(product);
+  const option = priced && picks?.[priced.index];
+  const price = option ? priced.variation.prices?.find((item) => item.option === option) : undefined;
+  if (!price) return product;
+  return { ...product, cashPrice: price.cashPrice, cardPrice: price.cardPrice, listPrice: price.listPrice };
 }
 
 /** "Tensão: 220 V · Cor: Preto". Vazio sem variações. */
@@ -459,7 +495,7 @@ export function shareMessage(product: Product, url: string) {
   const lines = [
     `*${product.name}*`,
     product.listPrice ? `De ${money(product.listPrice)}` : null,
-    `${money(product.cashPrice)} à vista no Pix`,
+    `${hasPriceRange(product) ? "A partir de " : ""}${money(product.cashPrice)} à vista no Pix`,
     `ou ${installmentLabel(product)}`,
     "",
     `Veja no catálogo da ${STORE.name}: ${url}`,

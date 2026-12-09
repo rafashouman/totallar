@@ -4,11 +4,12 @@
  */
 import { categoryNames, departments, type Category } from "./catalog-data";
 import { fromInput, moneyInput, replaceMainPhoto, slugify, toInput, weightInput, type AdminProduct, type FieldErrors, type ProductInput, type StoredProduct } from "./product-form";
+import { splitOptions } from "./variation-form";
 
 export const CSV_MAX_ROWS = 3000;
 export const CSV_CHUNK = 150;
 
-type ColumnKey = Exclude<keyof ProductInput, "slug" | "images"> | "active" | "stock" | "minStock";
+type ColumnKey = Exclude<keyof ProductInput, "slug" | "images" | "priceBy"> | "active" | "stock" | "minStock";
 
 const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "sku", header: "codigo", aliases: ["sku", "cod", "referencia", "ref", "codigo_produto"] },
@@ -35,6 +36,7 @@ const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "moreCategories", header: "outras_categorias", aliases: ["categorias_extras", "mais_categorias"] },
   { key: "together", header: "compre_junto", aliases: ["leve_junto", "sugestoes"] },
   { key: "variations", header: "variacoes", aliases: ["variacao", "opcoes"] },
+  { key: "optionPrices", header: "precos_variacao", aliases: ["preco_variacao", "precos_opcoes", "precos_por_opcao"] },
   { key: "active", header: "na_loja", aliases: ["ativo", "publicado"] },
 ];
 
@@ -201,10 +203,28 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
       // "Tensão: 110 V, 220 V | Cor: Branco, Preto"
       const list = parts(v.variations).map((part) => {
         const at = part.indexOf(":");
-        return { name: at > 0 ? part.slice(0, at).trim() : "", options: (at > 0 ? part.slice(at + 1) : "").split(",").map((option) => option.trim()).filter(Boolean) };
+        return { name: at > 0 ? part.slice(0, at).trim() : "", options: splitOptions(at > 0 ? part.slice(at + 1) : "") };
       });
       if (list.some((item) => !item.name || !item.options.length)) errors.push("variacoes: use \"Tensão: 110 V, 220 V | Cor: Branco, Preto\"");
       else input.variations = list;
+    }
+  }
+  if (v.optionPrices) {
+    if (v.optionPrices === "-") { input.priceBy = ""; input.optionPrices = {}; }
+    else {
+      // "Tensão: 110 V = 89,90 / 94,90 | 220 V = 99,90 / 104,90" (à vista / cartão / "de", opcional)
+      const at = v.optionPrices.indexOf(":");
+      const name = at > 0 ? v.optionPrices.slice(0, at).trim() : "";
+      const rows = parts(at > 0 ? v.optionPrices.slice(at + 1) : "").map((part) => {
+        const [option = "", prices = ""] = part.split("=").map((piece) => piece.trim());
+        const [cash = "", card = "", list = ""] = prices.split("/").map((piece) => piece.trim());
+        return { option, cash, card: card || cash, list };
+      });
+      if (!name || !rows.length || rows.some((row) => !row.option || !row.cash)) errors.push("precos_variacao: use \"Tensão: 110 V = 89,90 / 94,90 | 220 V = 99,90 / 104,90\"");
+      else {
+        input.priceBy = name;
+        input.optionPrices = Object.fromEntries(rows.map(({ option, ...prices }) => [option, prices]));
+      }
     }
   }
   if (v.heavy) {
@@ -292,7 +312,13 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
       case "specs": return product.specs.map(([label, value]) => `${label}: ${value}`).join(" | ");
       case "moreCategories": return (product.moreCategories ?? []).map((slug) => names.get(slug) ?? slug).join(" | ");
       case "together": return (product.together ?? []).flatMap((slug) => skuBySlug.get(slug) ?? []).join(" | ");
-      case "variations": return (product.variations ?? []).map((variation) => `${variation.name}: ${variation.options.join(", ")}`).join(" | ");
+      case "variations": return (product.variations ?? []).map((variation) => `${variation.name}: ${variation.options.join("; ")}`).join(" | ");
+      case "optionPrices": {
+        const priced = product.variations?.find((variation) => variation.prices?.length);
+        return priced
+          ? `${priced.name}: ${priced.prices!.map((price) => `${price.option} = ${[price.cashPrice, price.cardPrice, ...(price.listPrice ? [price.listPrice] : [])].map(moneyInput).join(" / ")}`).join(" | ")}`
+          : "";
+      }
       default: return product[key] ?? "";
     }
   }))]);
@@ -300,5 +326,5 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
 
 export const templateCsv = () => toCsv([
   HEADERS,
-  ["EX0001", "Martelo de borracha 60 mm", "Marca do produto", "Ferramentas manuais", "", "unidade", "39,90", "42,90", "49,90", "22,00", 12, 3, "", "0,6", "nao", "", "", "Cabeça de borracha que não marca o piso.", "Texto longo da página do produto (opcional).", "Cabeça: 60 mm | Cabo: Madeira", "", "", "", "sim"],
+  ["EX0001", "Martelo de borracha 60 mm", "Marca do produto", "Ferramentas manuais", "", "unidade", "39,90", "42,90", "49,90", "22,00", 12, 3, "", "0,6", "nao", "", "", "Cabeça de borracha que não marca o piso.", "Texto longo da página do produto (opcional).", "Cabeça: 60 mm | Cabo: Madeira", "", "", "", "", "sim"],
 ]);

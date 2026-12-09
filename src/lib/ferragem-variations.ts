@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Variation } from "@/components/ferragem/catalog-data";
 import { DEFAULT_VARIATIONS, type VariationType } from "@/components/ferragem/variation-form";
 import { getDb } from "@/lib/mongodb";
 
@@ -14,7 +15,28 @@ const SEEDED = "variacoes-iniciais";
 type VariationDoc = Omit<VariationType, "slug"> & { _id: string; updatedAt: Date };
 
 const collection = async () => (await getDb()).collection<VariationDoc>(COLLECTION);
-const products = async () => (await getDb()).collection<{ _id: string; variations?: { name: string; options: string[] }[]; updatedAt: Date }>("ferragem_produtos");
+type ProductDoc = { _id: string; variations?: Variation[]; cashPrice: number; cardPrice: number; listPrice?: number; updatedAt: Date };
+const products = async () => (await getDb()).collection<ProductDoc>("ferragem_produtos");
+
+/** Depois de tirar opções com preço próprio, o preço do produto volta a ser o da opção mais barata que ficou. */
+async function refreshOptionPrices(name: string) {
+  const list = await products();
+  const docs = await list.find({ variations: { $elemMatch: { name, prices: { $exists: true } } } }).toArray();
+  for (const doc of docs) {
+    const prices = doc.variations?.find((variation) => variation.name === name)?.prices ?? [];
+    if (!prices.length) {
+      await list.updateOne({ _id: doc._id }, { $unset: { "variations.$[v].prices": "" } }, { arrayFilters: [{ "v.name": name }] });
+      continue;
+    }
+    const cheapest = prices.reduce((min, price) => (price.cashPrice < min.cashPrice ? price : min));
+    await list.updateOne(
+      { _id: doc._id },
+      cheapest.listPrice
+        ? { $set: { cashPrice: cheapest.cashPrice, cardPrice: cheapest.cardPrice, listPrice: cheapest.listPrice } }
+        : { $set: { cashPrice: cheapest.cashPrice, cardPrice: cheapest.cardPrice }, $unset: { listPrice: "" } },
+    );
+  }
+}
 
 async function seedOnce() {
   const db = await getDb();
@@ -64,9 +86,10 @@ export async function saveVariationType(type: Omit<VariationType, "position">, i
   if (removed.length) {
     await list.updateMany(
       { "variations.name": before.name },
-      { $pull: { "variations.$[v].options": { $in: removed } }, $set: { updatedAt: now } },
+      { $pull: { "variations.$[v].options": { $in: removed }, "variations.$[v].prices": { option: { $in: removed } } }, $set: { updatedAt: now } },
       { arrayFilters: [{ "v.name": before.name }] },
     );
+    await refreshOptionPrices(before.name);
   }
   if (before.name !== fields.name) {
     await list.updateMany(

@@ -1,7 +1,20 @@
+import { execSync } from "node:child_process";
 import type { NextConfig } from "next";
+
+// Cada deploy ganha um id próprio (o commit). Assim uma aba aberta antes do deploy
+// recarrega a página ao navegar, em vez de pedir arquivos e ações que não existem mais.
+function deploymentId() {
+  if (process.env.NEXT_DEPLOYMENT_ID) return process.env.NEXT_DEPLOYMENT_ID;
+  try {
+    return execSync("git rev-parse --short=12 HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  deploymentId: deploymentId(),
   async redirects() {
     return [
       {

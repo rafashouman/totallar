@@ -41,14 +41,20 @@ export function QuickAdd({ product }: { product: Product }) {
   );
 }
 
-/** Variações, quantidade e botão da página do produto. Nunca passa do estoque, somando o que já está no carrinho. */
-export function AddToCart({ product }: { product: Product }) {
+/** Escolha inicial: variação com uma opção só já vem marcada. */
+export const initialPicks = (product: Product) => variationsOf(product).map((variation) => (variation.options.length === 1 ? variation.options[0] : ""));
+
+/**
+ * Variações, quantidade e botão da página do produto. Nunca passa do estoque, somando o que já está no carrinho.
+ * A escolha fica com quem usa (ProductBuy), porque o preço mostrado acima muda com ela.
+ */
+export function AddToCart({ product, picks, onPicks }: { product: Product; picks: string[]; onPicks: (picks: string[]) => void }) {
   const variations = variationsOf(product);
   const inCart = useUnitsInCart(product.slug);
   const limit = stockLimit(product);
   const room = Math.max(0, limit - inCart);
   const [qty, setQty] = useState(1);
-  const [picks, setPicks] = useState<string[]>(() => variations.map((variation) => (variation.options.length === 1 ? variation.options[0] : "")));
+  const setPicks = onPicks;
   const [missing, setMissing] = useState(false);
   const [message, setMessage] = useState("");
   const ids = useId();

@@ -125,3 +125,17 @@
 .picker select { font: inherit; font-weight: 400; font-size: 15px; padding: 8px 10px; border: 1px solid var(--g-line); border-radius: 6px; background: var(--bg-2); color: inherit; min-height: 44px; }
 .addRow select { flex: 1 1 220px; }
 @media (max-width: 760px) { .categoryRow { grid-template-columns: minmax(0, 1fr); } }
+
+/* Preço por opção da variação, no cadastro do produto */
+.optionPrices { display: grid; grid-template-columns: minmax(80px, 1fr) repeat(3, minmax(0, 1fr)); gap: 6px 10px; align-items: center; }
+.optionPrices > span { font-size: 12px; font-weight: 600; opacity: 0.7; }
+.optionPriceRow { display: contents; }
+.optionPriceRow b { font-size: 14px; }
+.optionPriceRow input { font: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid var(--g-line); border-radius: 6px; background: var(--bg-2); color: inherit; min-height: 44px; min-width: 0; }
+@media (max-width: 760px) {
+  .optionPrices { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .optionPrices > span { display: none; }
+  .optionPriceRow { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding-top: 6px; border-top: 1px solid var(--g-line); }
+  .optionPriceRow b { grid-column: 1 / -1; }
+  .optionPriceRow input:last-child { grid-column: 1 / -1; }
+}

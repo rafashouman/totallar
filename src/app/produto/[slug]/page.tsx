@@ -4,13 +4,13 @@ import { notFound } from "next/navigation";
 import { CreditCard, Info, MessageCircle, Weight } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import {
-  STORE, siteUrl, findCategory, installmentLabel, isUnavailable, money, productPath, productPhotos, storeWhatsApp, type Product,
+  STORE, siteUrl, findCategory, hasPriceRange, installmentLabel, isUnavailable, money, optionPrices, productPath, productPhotos, storeWhatsApp, type Product,
 } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
-import { AddToCart } from "@/components/ferragem/AddToCart";
 import { DeliveryCheck } from "@/components/ferragem/DeliveryCheck";
-import { AskAvailability, InstallmentsTable, PriceBlock } from "@/components/ferragem/ProductCard";
+import { AskAvailability } from "@/components/ferragem/ProductCard";
+import { ProductBuy } from "@/components/ferragem/ProductBuy";
 import { ProductArt } from "@/components/ferragem/ProductArt";
 import { ProductGallery } from "@/components/ferragem/ProductGallery";
 import { ProductRow } from "@/components/ferragem/ProductRow";
@@ -34,7 +34,7 @@ export async function generateStaticParams() {
 /** Sem estoque, o preço não aparece em lugar nenhum: nem na página, nem na prévia do link. */
 function priceLine(product: Product) {
   if (isUnavailable(product)) return "Indisponível no momento: consulte a loja.";
-  return `${money(product.cashPrice)} à vista no Pix ou ${installmentLabel(product)}.`;
+  return `${hasPriceRange(product) ? "A partir de " : ""}${money(product.cashPrice)} à vista no Pix ou ${installmentLabel(product)}.`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -68,7 +68,7 @@ export default async function ProductPage({ params }: Props) {
   const unavailable = isUnavailable(product);
   const together = goesWith(product, catalog);
   const similar = similarTo(product, catalog, categories, together);
-  const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})${unavailable ? "" : `\n${money(product.cashPrice)} à vista`}\n${SITE}${path}`;
+  const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})${unavailable ? "" : `\n${hasPriceRange(product) ? "a partir de " : ""}${money(product.cashPrice)} à vista`}\n${SITE}${path}`;
 
   return (
     <>
@@ -85,7 +85,16 @@ export default async function ProductPage({ params }: Props) {
           url: `${SITE}${path}`,
           // Sem estoque, não publica preço (a página também não mostra).
           ...(unavailable ? {} : {
-            offers: {
+            offers: hasPriceRange(product) ? {
+              "@type": "AggregateOffer",
+              lowPrice: (Math.min(...optionPrices(product).map((price) => price.cashPrice)) / 100).toFixed(2),
+              highPrice: (Math.max(...optionPrices(product).map((price) => price.cashPrice)) / 100).toFixed(2),
+              offerCount: optionPrices(product).length,
+              priceCurrency: "BRL",
+              availability: "https://schema.org/InStock",
+              url: `${SITE}${path}`,
+              seller: { "@type": "Organization", name: STORE.name },
+            } : {
               "@type": "Offer",
               price: (product.cashPrice / 100).toFixed(2),
               priceCurrency: "BRL",
@@ -138,17 +147,15 @@ export default async function ProductPage({ params }: Props) {
               </>
             ) : (
               <>
-                <PriceBlock product={product} />
-                <InstallmentsTable product={product} />
-                <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado pelo link de pagamento que a loja envia, ou na maquininha, na entrega ou na loja.</span></p>
-                {product.heavy && (
-                  <p className={s.heavyNote}>
-                    <Weight size={18} aria-hidden="true" />
-                    <span>Produto pesado: frete de {money(STORE.heavyFreight)} na entrega. Retirando na loja, não tem frete.</span>
-                  </p>
-                )}
-
-                <AddToCart key={product.slug} product={product} />
+                <ProductBuy key={product.slug} product={product}>
+                  <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado pelo link de pagamento que a loja envia, ou na maquininha, na entrega ou na loja.</span></p>
+                  {product.heavy && (
+                    <p className={s.heavyNote}>
+                      <Weight size={18} aria-hidden="true" />
+                      <span>Produto pesado: frete de {money(STORE.heavyFreight)} na entrega. Retirando na loja, não tem frete.</span>
+                    </p>
+                  )}
+                </ProductBuy>
                 <DeliveryCheck heavy={Boolean(product.heavy)} />
               </>
             )}

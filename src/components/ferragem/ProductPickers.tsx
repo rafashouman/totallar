@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import g from "@/components/gestao/gestao.module.css";
 import { departments, subcategoriesOf, type Category, type Variation } from "./catalog-data";
 import { normalize } from "./panel-utils";
-import { LIMITS, type AdminProduct } from "./product-form";
+import { LIMITS, type AdminProduct, type OptionPriceInput } from "./product-form";
 import type { VariationType } from "./variation-form";
 
 /**
@@ -125,12 +125,20 @@ export function TogetherPicker({ products, self, value, onChange, error }: {
  * Variações do produto: escolhe no menu um tipo cadastrado na aba Variações e marca as opções que este produto tem.
  * Uma variação que saiu do cadastro continua aqui até ser tirada.
  */
-export function VariationsPicker({ types, value, onChange, onManage, error }: {
+export type Pricing = { priceBy: string; optionPrices: Record<string, OptionPriceInput> };
+
+export function VariationsPicker({ types, value, onChange, onManage, error, pricing, onPricing, basePrice, priceError }: {
   types: readonly VariationType[];
   value: readonly Variation[];
   onChange: (value: Variation[]) => void;
   onManage: () => void;
   error?: React.ReactNode;
+  /** Qual variação muda o preço e o preço de cada opção. */
+  pricing: Pricing;
+  onPricing: (value: Pricing) => void;
+  /** Preço do produto, para começar as opções com ele. */
+  basePrice: OptionPriceInput;
+  priceError?: React.ReactNode;
 }) {
   const id = useId();
   const byName = new Map(types.map((type) => [type.name, type]));
@@ -170,18 +178,84 @@ export function VariationsPicker({ types, value, onChange, onManage, error }: {
             <div className={g.chips}>
               <b style={{ alignSelf: "center" }}>{variation.name}</b>
               <small style={{ alignSelf: "center" }}>{variation.options.length ? `${variation.options.length} de ${options.length} opções` : "Marque as opções que este produto tem"}</small>
-              <button type="button" className={g.ghost} style={{ padding: "2px 8px" }} onClick={() => onChange(value.filter((_, at) => at !== index))}>Tirar</button>
+              <button
+                type="button"
+                className={g.ghost}
+                style={{ padding: "2px 8px" }}
+                onClick={() => {
+                  onChange(value.filter((_, at) => at !== index));
+                  if (pricing.priceBy === variation.name) onPricing({ priceBy: "", optionPrices: {} });
+                }}
+              >
+                Tirar
+              </button>
             </div>
             <div className={g.chips} role="group" aria-label={`Opções de ${variation.name}`}>
               {options.map((option) => (
                 <button key={option} type="button" className={g.chipToggle} aria-pressed={variation.options.includes(option)} onClick={() => toggle(index, option)}>{option}</button>
               ))}
             </div>
+            <label className={g.check}>
+              <input
+                type="checkbox"
+                checked={pricing.priceBy === variation.name}
+                onChange={(e) => {
+                  if (!e.target.checked) { onPricing({ priceBy: "", optionPrices: {} }); return; }
+                  // Começa cada opção com o preço atual do produto; é só ajustar o que muda.
+                  const start = pricing.priceBy === variation.name ? pricing.optionPrices : {};
+                  onPricing({ priceBy: variation.name, optionPrices: Object.fromEntries(options.map((option) => [option, start[option] ?? { ...basePrice }])) });
+                }}
+              />
+              O preço muda conforme {variation.name.toLowerCase()}
+            </label>
+            {pricing.priceBy === variation.name && (
+              <OptionPrices
+                options={variation.options}
+                value={pricing.optionPrices}
+                basePrice={basePrice}
+                onChange={(optionPrices) => onPricing({ priceBy: variation.name, optionPrices })}
+              />
+            )}
           </div>
         );
       })}
-      <small>O cliente escolhe uma opção de cada variação antes de pôr no carrinho. Preço e estoque continuam os do produto. Variação sem opção marcada não é salva.</small>
+      <small>
+        O cliente escolhe uma opção de cada variação antes de pôr no carrinho. O estoque é o do produto. Se o preço muda conforme a opção,
+        marque isso na variação (só uma por produto): a loja mostra &quot;a partir de&quot; com o menor preço. Variação sem opção marcada não é salva.
+      </small>
       {error}
+      {priceError}
     </fieldset>
+  );
+}
+
+/** Preço de cada opção marcada: à vista, cartão e "de" (opcional). */
+function OptionPrices({ options, value, basePrice, onChange }: {
+  options: readonly string[];
+  value: Record<string, OptionPriceInput>;
+  basePrice: OptionPriceInput;
+  onChange: (value: Record<string, OptionPriceInput>) => void;
+}) {
+  if (!options.length) return <small>Marque as opções acima para pôr o preço de cada uma.</small>;
+  const set = (option: string, key: keyof OptionPriceInput, text: string) =>
+    onChange({ ...value, [option]: { ...(value[option] ?? basePrice), [key]: text } });
+  return (
+    <div className={g.optionPrices} role="group" aria-label="Preço de cada opção">
+      <span aria-hidden="true">Opção</span>
+      <span aria-hidden="true">À vista (Pix)</span>
+      <span aria-hidden="true">Total no cartão</span>
+      <span aria-hidden="true">Preço &quot;de&quot; (opcional)</span>
+      {options.map((option) => {
+        const price = value[option] ?? basePrice;
+        return (
+          <div key={option} className={g.optionPriceRow}>
+            <b>{option}</b>
+            <input inputMode="decimal" aria-label={`${option}: à vista no Pix`} value={price.cash} placeholder="44,90" onChange={(e) => set(option, "cash", e.target.value)} />
+            <input inputMode="decimal" aria-label={`${option}: total no cartão`} value={price.card} placeholder="47,90" onChange={(e) => set(option, "card", e.target.value)} />
+            <input inputMode="decimal" aria-label={`${option}: preço "de" (opcional)`} value={price.list} placeholder="59,90" onChange={(e) => set(option, "list", e.target.value)} />
+          </div>
+        );
+      })}
+    </div>
   );
 }

@@ -2,7 +2,7 @@
  * Cadastro de produtos pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * O servidor sempre revalida: o navegador só ajuda a mostrar o erro antes de enviar.
  */
-import { STORE, productPhotos, type Category, type Product, type Variation } from "./catalog-data";
+import { STORE, productPhotos, type Category, type OptionPrice, type Product, type Variation } from "./catalog-data";
 
 export const LIMITS = {
   name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99,
@@ -57,7 +57,13 @@ export type ProductInput = {
   together: string[];
   /** Variações do produto: o nome do tipo e as opções que este produto tem. */
   variations: Variation[];
+  /** Nome da variação que muda o preço, ou vazio quando o preço é um só. */
+  priceBy: string;
+  /** Preço de cada opção da variação `priceBy`, em texto, como os preços do produto. */
+  optionPrices: Record<string, OptionPriceInput>;
 };
+
+export type OptionPriceInput = { cash: string; card: string; list: string };
 
 /** Foto que vem com o site (/images/…) ou enviada pelo painel (/fotos/…). */
 export const IMAGE_PATH = /^\/(images\/[\w./-]+\.(webp|png|jpe?g)|fotos\/[a-f0-9]{24}\.webp)$/i;
@@ -116,7 +122,14 @@ export function toInput(product?: StoredProduct): ProductInput {
     costPrice: moneyInput(product?.costPrice),
     moreCategories: product?.moreCategories ?? [],
     together: product?.together ?? [],
-    variations: product?.variations ?? [],
+    variations: (product?.variations ?? []).map(({ name, options }) => ({ name, options })),
+    priceBy: product?.variations?.find((variation) => variation.prices?.length)?.name ?? "",
+    optionPrices: Object.fromEntries(
+      (product?.variations?.find((variation) => variation.prices?.length)?.prices ?? []).map((price) => [
+        price.option,
+        { cash: moneyInput(price.cashPrice), card: moneyInput(price.cardPrice), list: moneyInput(price.listPrice) },
+      ]),
+    ),
   };
 }
 
@@ -129,6 +142,19 @@ export function replaceMainPhoto(current: Pick<Product, "image" | "images">, nex
   if (photos.includes(next)) return { image: next, images: current.images ?? photos };
   const kept = current.images ?? photos;
   return { image: next, images: current.image ? kept.map((path) => (path === current.image ? next : path)) : [next, ...kept] };
+}
+
+type Parsed = number | null | "erro";
+
+/** Regras de preço, iguais para o produto e para cada opção. */
+function checkPrices(cash: Parsed, card: Parsed, list: Parsed): { cash?: string; card?: string; list?: string } {
+  const out: { cash?: string; card?: string; list?: string } = {};
+  if (cash === null || cash === "erro") out.cash = "Preço à vista inválido.";
+  if (card === null || card === "erro") out.card = "Preço no cartão inválido.";
+  if (list === "erro") out.list = "Preço \"de\" inválido.";
+  if (typeof cash === "number" && typeof card === "number" && card < cash) out.card = "O cartão não pode ser menor que o à vista.";
+  if (typeof cash === "number" && typeof list === "number" && list <= cash) out.list = "O preço \"de\" precisa ser maior que o à vista.";
+  return out;
 }
 
 /** Valida e monta o produto contra as categorias cadastradas. `errors` vazio = pode salvar. */
@@ -165,14 +191,17 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
   const cost = parseMoney(raw.costPrice ?? "");
   if (cost === "erro") errors.costPrice = "Preço de custo inválido.";
 
-  const cash = parseMoney(raw.cashPrice ?? "");
-  const card = parseMoney(raw.cardPrice ?? "");
-  const list = parseMoney(raw.listPrice ?? "");
-  if (cash === null || cash === "erro") errors.cashPrice = "Preço à vista inválido.";
-  if (card === null || card === "erro") errors.cardPrice = "Preço no cartão inválido.";
-  if (list === "erro") errors.listPrice = "Preço \"de\" inválido.";
-  if (typeof cash === "number" && typeof card === "number" && card < cash) errors.cardPrice = "O cartão não pode ser menor que o à vista.";
-  if (typeof cash === "number" && typeof list === "number" && list <= cash) errors.listPrice = "O preço \"de\" precisa ser maior que o à vista.";
+  // Com preço por opção, o preço do produto vem da opção mais barata (calculado mais abaixo).
+  const priceBy = line(raw.priceBy, LIMITS.optionText);
+  let cash = priceBy ? null : parseMoney(raw.cashPrice ?? "");
+  let card = priceBy ? null : parseMoney(raw.cardPrice ?? "");
+  let list = priceBy ? null : parseMoney(raw.listPrice ?? "");
+  if (!priceBy) {
+    const check = checkPrices(cash, card, list);
+    if (check.cash) errors.cashPrice = check.cash;
+    if (check.card) errors.cardPrice = check.card;
+    if (check.list) errors.listPrice = check.list;
+  }
   // Vazio = máximo possível. O limite só diminui as parcelas; a parcela mínima continua valendo.
   const installmentsText = line(raw.installments, 3).replace(/x$/i, "");
   const installments = installmentsText ? Number(installmentsText) : null;
@@ -211,6 +240,33 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
     if (options.length) variations.push({ name, options });
   }
   if (variations.length > LIMITS.variations) errors.variations = `No máximo ${LIMITS.variations} variações por produto.`;
+
+  // Preço por opção: toda opção marcada precisa de à vista e cartão.
+  if (priceBy) {
+    const variation = variations.find((item) => item.name === priceBy);
+    if (!variation) errors.optionPrices = "Marque as opções da variação que muda o preço.";
+    else {
+      const prices: OptionPrice[] = [];
+      for (const option of variation.options) {
+        // Opção marcada depois de ligar o preço por opção começa com o preço do produto (é o que o formulário mostra).
+        const text = raw.optionPrices?.[option] ?? { cash: raw.cashPrice ?? "", card: raw.cardPrice ?? "", list: raw.listPrice ?? "" };
+        const optionCash = parseMoney(text?.cash ?? "");
+        const optionCard = parseMoney(text?.card ?? "");
+        const optionList = parseMoney(text?.list ?? "");
+        const check = checkPrices(optionCash, optionCard, optionList);
+        const problem = check.cash ?? check.card ?? check.list;
+        if (problem) { errors.optionPrices = `${option}: ${problem}`; break; }
+        prices.push({ option, cashPrice: optionCash as number, cardPrice: optionCard as number, ...(typeof optionList === "number" ? { listPrice: optionList } : {}) });
+      }
+      if (!errors.optionPrices) {
+        variation.prices = prices;
+        const cheapest = prices.reduce((min, price) => (price.cashPrice < min.cashPrice ? price : min));
+        cash = cheapest.cashPrice;
+        card = cheapest.cardPrice;
+        list = cheapest.listPrice ?? null;
+      }
+    }
+  }
 
   if (Object.keys(errors).length) return { product: null, errors };
   return {
