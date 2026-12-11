@@ -3313,6 +3313,10 @@
 .prose h2 { margin: 24px 0 6px; font-family: var(--display); font-weight: 900; font-size: 1.15rem; text-transform: uppercase; }
 .prose p { margin: 0; color: var(--muted); }
 .prose a { color: var(--accent-text); font-weight: 700; }
+.prose p + p { margin-top: 10px; }
+.prose h3 { margin: 18px 0 6px; font-size: 1rem; font-weight: 800; }
+.prose ol, .prose ul { display: grid; gap: 6px; margin: 10px 0; padding-left: 22px; color: var(--muted); }
+.prose hr { margin: 32px 0 16px; border: 0; border-top: 1px solid var(--line-2); }
 
 @media (min-width: 900px) {
   .access { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
@@ -3439,72 +3443,80 @@
   font-size: 0.9rem;
 }
 
-/* ——— Escolha da variação (tensão, cor…) */
-.variant {
+/* ——— Serviços oferecidos junto com o produto (instalação…) */
+.services {
+  display: grid;
+  gap: 8px;
   margin: 0 0 14px;
-  padding: 0;
-  border: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
 }
 
-.variant legend {
-  margin-bottom: 8px;
-  padding: 0;
+.services legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
   font-weight: 700;
 }
 
-.variantOptions {
+.serviceOption {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.variantOptions label { position: relative; }
-
-.variantOptions input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 6px 0;
   cursor: pointer;
 }
 
-.variantOptions span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 1px solid var(--line-2);
-  border-radius: 4px;
-  font-weight: 600;
+.serviceOption input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
 }
 
-/* Opção sem saldo (estoque por opção): borda tracejada, apagada e sem clique. */
-.variantOptions input:disabled { cursor: not-allowed; }
+.serviceOption b { white-space: nowrap; }
 
-.variantOptions input:disabled + span {
-  border-style: dashed;
+.serviceOption small {
+  display: block;
+  margin-top: 2px;
   color: var(--muted);
 }
 
-.variantOptions input:disabled + span small {
-  margin-left: 4px;
-  font-weight: 500;
+.serviceTotal {
+  margin: 0;
+  font-weight: 700;
 }
 
-.variantOptions input:checked + span {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.variantOptions input:focus-visible + span {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
-}
-
-.variantOptions label:hover span { border-color: var(--accent); }
-
-.cartVariant {
+/* Linha de serviço e itens do combo, no carrinho e na página do produto */
+.cartDetail {
   margin: 2px 0 0;
   font-weight: 700;
+}
+
+.comboList {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+}
+
+.comboList h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.comboList ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.comboList p {
+  margin: 8px 0 0;
+  color: var(--muted);
 }

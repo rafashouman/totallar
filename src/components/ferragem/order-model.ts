@@ -1,5 +1,5 @@
 /** Pedido e venda como o painel e a conta do cliente veem. Sem dependência de navegador nem de servidor. */
-import { MAX_QTY, STORE, readPlan, type PayPlan } from "./catalog-data";
+import { MAX_QTY, STORE, readPlan, type ComboPart, type PayPlan } from "./catalog-data";
 import type { OrderMode, OrderStatus } from "./order-status";
 
 export const PAYMENT_METHODS = ["pix", "dinheiro", "debito", "credito", "outro"] as const;
@@ -10,8 +10,22 @@ export const paymentLabel: Record<PaymentMethod | "nao-informado", string> = {
 /** Só o crédito usa o preço do cartão; a loja pode ajustar o valor recebido ao fechar. */
 export const usesCardPrice = (method: PaymentMethod) => method === "credito";
 
-/** `stockKey`: saldo de onde o pedido dá baixa, quando o estoque do produto é por opção. Sem ele, vale o código. */
-export type OrderItem = { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice: number; heavy: boolean; stockKey?: string };
+/**
+ * Item do pedido. `parts`: é um combo, e a baixa no estoque sai de cada item (quantidade por combo).
+ * `service`: é um serviço (instalação…), sem estoque. Sem os dois, a baixa sai do próprio código.
+ */
+export type OrderItem = { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice: number; heavy: boolean; parts?: ComboPart[]; service?: true };
+
+/** O que o item tira do estoque, por unidade vendida. Serviço não tira nada. */
+export const stockOfItem = (item: Pick<OrderItem, "sku" | "parts" | "service">): ComboPart[] =>
+  item.service ? [] : item.parts?.length ? item.parts : item.sku ? [{ sku: item.sku, qty: 1 }] : [];
+
+/** Lê os itens do combo gravados no pedido (ou enviados pelo painel). Inválido vira lista vazia. */
+export function readParts(value: unknown): ComboPart[] {
+  if (!Array.isArray(value) || value.length > 20) return [];
+  const parts = value.map((part) => ({ sku: String(part?.sku ?? "").toUpperCase(), qty: Number(part?.qty) }));
+  return parts.every((part) => /^[A-Z0-9]{1,11}$/.test(part.sku) && Number.isInteger(part.qty) && part.qty >= 1 && part.qty <= 99) ? parts : [];
+}
 export type OrderAddress = {
   cep: string; street: string; number: string; district: string; city: string; reference: string;
   coords: { lat: number; lng: number } | null; map: string | null;
@@ -114,8 +128,11 @@ export function parseDraft(raw: unknown): { draft: OrderDraft | null; error: str
     const cardPrice = cents(i.cardPrice);
     if (!name || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return fail(`Confira a quantidade de ${name || "um dos produtos"}.`);
     if (cashPrice === null || cardPrice === null) return fail(`Confira o preço de ${name}.`);
-    const stockKey = typeof i.stockKey === "string" && /^[A-Z0-9]{1,11}\.[a-z0-9-]{1,40}$/.test(i.stockKey) ? i.stockKey : "";
-    items.push({ slug: text(i.slug, 80), sku: text(i.sku, 20), name, qty, cashPrice, cardPrice, heavy: Boolean(i.heavy), ...(stockKey ? { stockKey } : {}) });
+    const parts = i.service ? [] : readParts(i.parts);
+    items.push({
+      slug: text(i.slug, 80), sku: text(i.sku, 20), name, qty, cashPrice, cardPrice, heavy: Boolean(i.heavy),
+      ...(parts.length ? { parts } : {}), ...(i.service ? { service: true as const } : {}),
+    });
   }
   const freight = cents(r.freight);
   const discount = cents(r.discount);

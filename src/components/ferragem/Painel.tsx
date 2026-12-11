@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, FileSpreadsheet, FolderTree, GalleryHorizontal, LogOut, Package, RefreshCw, SlidersHorizontal, Truck, Users, type LucideIcon } from "lucide-react";
+import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, FileSpreadsheet, FolderTree, GalleryHorizontal, LogOut, Package, RefreshCw, Truck, Users, Wrench, type LucideIcon } from "lucide-react";
 import { listFerragemOrders, listFerragemStock, loginFerragem, logoutFerragem, moveFerragemStock, setFerragemStockMin } from "@/app/actions/ferragemPainel";
 import { listFerragemCategories } from "@/app/actions/ferragemCategorias";
 import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
-import { listFerragemVariations } from "@/app/actions/ferragemVariacoes";
+import { listFerragemServices } from "@/app/actions/ferragemServicos";
 import { EstoqueView } from "@/components/gestao/EstoqueView";
 import type { StockAdapter } from "@/components/gestao/model";
-import { DEMO_PAYMENT_LINK, STORE, categoryNames, stockKeysOf, type Category } from "./catalog-data";
+import { DEMO_PAYMENT_LINK, STORE, categoryNames, isCombo, type Category } from "./catalog-data";
 import { BannersTab } from "./BannersTab";
 import { CategoriasAdmin } from "./CategoriasAdmin";
 import { ClientesTab } from "./ClientesTab";
@@ -17,11 +17,11 @@ import { PagamentoTab } from "./PagamentoTab";
 import { PedidosTab, type FilterId } from "./PedidosTab";
 import { ProdutosAdmin } from "./ProdutosAdmin";
 import { RelatorioTab } from "./RelatorioTab";
-import { VariacoesAdmin } from "./VariacoesAdmin";
+import { ServicosAdmin } from "./ServicosAdmin";
 import { VendasTab } from "./VendasTab";
-import type { VariationType } from "./variation-form";
 import type { PanelOrder } from "./order-model";
 import type { AdminProduct } from "./product-form";
+import type { AdminService } from "./service-form";
 import s from "./ferragem.module.css";
 import p from "./painel.module.css";
 
@@ -33,7 +33,7 @@ const TABS = [
   { id: "relatorios", label: "Relatórios", icon: FileSpreadsheet },
   { id: "produtos", label: "Produtos", icon: Package },
   { id: "categorias", label: "Categorias", icon: FolderTree },
-  { id: "variacoes", label: "Variações", icon: SlidersHorizontal },
+  { id: "servicos", label: "Serviços", icon: Wrench },
   { id: "banners", label: "Banners", icon: GalleryHorizontal },
   { id: "estoque", label: "Estoque", icon: Boxes },
   { id: "entregas", label: "Entregas", icon: Truck },
@@ -61,7 +61,7 @@ export function Painel() {
   const [paymentLink, setPaymentLink] = useState(DEMO_PAYMENT_LINK);
   const [products, setProducts] = useState<AdminProduct[] | null>(null);
   const [categories, setCategories] = useState<Category[] | null>(null);
-  const [variations, setVariations] = useState<VariationType[] | null>(null);
+  const [services, setServices] = useState<AdminService[] | null>(null);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [filter, setFilter] = useState<FilterId>("abertos");
   const [query, setQuery] = useState("");
@@ -78,7 +78,7 @@ export function Painel() {
     setOrders(null);
     setProducts(null);
     setCategories(null);
-    setVariations(null);
+    setServices(null);
     setNotice("");
     setLoadError("");
     setLoginError(message);
@@ -116,10 +116,10 @@ export function Painel() {
       const groups = await listFerragemCategories();
       if (groups === null) { expired(); return; }
       setCategories(groups);
-      const [list, types] = await Promise.all([listFerragemProducts(), listFerragemVariations()]);
-      if (list === null || types === null) { expired(); return; }
+      const [list, offered] = await Promise.all([listFerragemProducts(), listFerragemServices()]);
+      if (list === null || offered === null) { expired(); return; }
       setProducts(list);
-      setVariations(types);
+      setServices(offered);
     } catch {
       setLoadError("Não conseguimos buscar os produtos. Confira a internet e o banco de dados.");
     }
@@ -245,22 +245,21 @@ export function Painel() {
       {tab === "pedidos" && orders && (
         <PedidosTab
           orders={orders} updatedAt={updatedAt} mail={mail} paymentLink={paymentLink} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter}
-          notice={notice} setNotice={setNotice} products={products} reload={load} onExpired={expired}
+          notice={notice} setNotice={setNotice} products={products} services={services} reload={load} onExpired={expired}
         />
       )}
       {tab === "vendas" && <VendasTab products={products} categories={categories} onExpired={expired} />}
       {tab === "relatorios" && <RelatorioTab onExpired={expired} onOpen={openOrder} />}
-      {tab === "produtos" && <ProdutosAdmin products={products} categories={categories} variations={variations} reload={loadProducts} onExpired={expired} onCategories={() => setTab("categorias")} onVariations={() => setTab("variacoes")} />}
+      {tab === "produtos" && <ProdutosAdmin products={products} categories={categories} services={services} reload={loadProducts} onExpired={expired} onCategories={() => setTab("categorias")} onServices={() => setTab("servicos")} />}
       {tab === "categorias" && <CategoriasAdmin categories={categories} products={products} reload={loadProducts} onExpired={expired} />}
-      {tab === "variacoes" && <VariacoesAdmin types={variations} products={products} reload={loadProducts} onExpired={expired} />}
+      {tab === "servicos" && <ServicosAdmin services={services} products={products} reload={loadProducts} onExpired={expired} />}
       {tab === "banners" && <BannersTab products={products} onExpired={expired} />}
+      {/* Combo não tem saldo próprio: o estoque é o dos itens. */}
       {tab === "estoque" && (
         <EstoqueView
-          products={(products ?? []).flatMap((product) => {
-            const group = categoryNames(categories ?? []).get(product.category) ?? "Sem departamento";
-            // Estoque por opção: uma linha por opção, cada uma com o seu saldo.
-            return stockKeysOf(product).map(({ key, option }) => ({ key, name: option ? `${product.name} — ${option}` : product.name, group }));
-          })}
+          products={(products ?? []).filter((product) => !isCombo(product)).map((product) => ({
+            key: product.sku, name: product.name, group: categoryNames(categories ?? []).get(product.category) ?? "Sem departamento",
+          }))}
           adapter={STOCK}
           onExpired={expired}
         />

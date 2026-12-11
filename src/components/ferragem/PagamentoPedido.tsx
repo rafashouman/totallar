@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Banknote, CreditCard, Link2, MessageCircle } from "lucide-react";
 import { sendFerragemPaymentLink } from "@/app/actions/ferragemPainel";
-import { DEMO_PAYMENT_LINK, STORE, installmentsFor, machinePlace, money, paymentLinkOf, splitText } from "./catalog-data";
+import { DEMO_PAYMENT_LINK, STORE, machinePlace, money, paymentLinkOf, splitText } from "./catalog-data";
 import { Dialogo } from "./Dialogo";
 import type { PanelOrder } from "./order-model";
 import { isOpen } from "./order-status";
@@ -63,10 +63,8 @@ function EnviarLink({ order, defaultLink, onClose, onSent, onExpired }: {
   onSent: (message: string) => void;
   onExpired: () => void;
 }) {
-  const max = installmentsFor(order.cardTotal).count;
   // Link próprio deste pedido volta preenchido; se o anterior era o demonstrativo, vale o da loja de agora.
   const [link, setLink] = useState(order.payLink && order.payLink.url !== DEMO_PAYMENT_LINK ? order.payLink.url : defaultLink);
-  const [installments, setInstallments] = useState(order.pay?.choice === "link" ? Math.min(order.pay.installments, max) : max);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const demo = paymentLinkOf(link) === DEMO_PAYMENT_LINK;
@@ -81,7 +79,7 @@ function EnviarLink({ order, defaultLink, onClose, onSent, onExpired }: {
     if (tab) tab.opener = null;
     setBusy(true);
     try {
-      const result = await sendFerragemPaymentLink(order.id, link, installments);
+      const result = await sendFerragemPaymentLink(order.id, link, 1);
       if (!result.ok) {
         tab?.close();
         if (result.reason === "expirou") { onExpired(); return; }
@@ -107,18 +105,13 @@ function EnviarLink({ order, defaultLink, onClose, onSent, onExpired }: {
   return (
     <Dialogo title={`Link de pagamento ${order.code}`} onClose={onClose}>
       <form className={p.form} onSubmit={submit} noValidate>
-        <p className={p.lead}>Valor a cobrar no cartão: <strong>{money(order.cardTotal)}</strong>. Gere o link com este valor no seu meio de pagamento e cole abaixo.</p>
+        <p className={p.lead}>Valor a cobrar no cartão: <strong>{money(order.cardTotal)}</strong>. Gere o link com este valor, em 1x, no seu meio de pagamento e cole abaixo.</p>
         <div className={s.addressField}>
           <label htmlFor="link-endereco">Link de pagamento</label>
           <input id="link-endereco" type="text" inputMode="url" value={link} maxLength={500} spellCheck={false} autoCapitalize="none" onChange={(event) => { setLink(event.target.value); setError(""); }} aria-invalid={Boolean(error)} aria-describedby="link-dica" />
           <p id="link-dica" className={s.checkoutNote}>{demo ? "Este é o link demonstrativo: abre uma página de exemplo e não cobra nada." : "Confira se o link é deste pedido e deste valor."}</p>
         </div>
-        <div className={s.addressField}>
-          <label htmlFor="link-parcelas">Parcelas</label>
-          <select id="link-parcelas" value={installments} onChange={(event) => setInstallments(Number(event.target.value))}>
-            {Array.from({ length: max }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{splitText(order.cardTotal, count)}</option>)}
-          </select>
-        </div>
+        <p className={s.checkoutNote}>Link de pagamento é sempre em 1x no cartão. Para parcelar, o cliente paga na maquininha.</p>
         {!phone && <p className={s.fieldError} role="alert">O pedido está sem WhatsApp. Toque em Editar e informe o número.</p>}
         {error && <p className={s.fieldError} role="alert">{error}</p>}
         <div className={p.formActions}>

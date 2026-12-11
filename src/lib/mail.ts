@@ -34,6 +34,11 @@ export function siteOrigin() {
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]!);
 
+/** Página "Sobre a Total Lar": atendimento, entregas, pagamento, trocas e garantia. Vai no pedido e na ativação do cadastro. */
+const aboutUrl = () => `${siteOrigin()}/sobre`;
+const aboutText = () => `\n\nConheça nossas condições de atendimento, entrega, pagamento, trocas e garantia:\n${aboutUrl()}`;
+const aboutHtml = () => `<p style="margin-top:24px;padding-top:16px;border-top:1px solid #e3e6ea">Conheça nossas condições de atendimento, entrega, pagamento, trocas e garantia em <a href="${aboutUrl()}" style="color:#c2410c;font-weight:700">Sobre a ${escape(STORE.name)}</a>.</p>`;
+
 const page = (title: string, body: string) =>
   `<div style="font-family:Arial,sans-serif;color:#141b24;max-width:560px;margin:auto;padding:28px"><p style="font-weight:700;color:#c2410c;margin:0">${escape(STORE.name)}</p><h1 style="font-size:24px;margin:8px 0 16px">${escape(title)}</h1>${body}</div>`;
 
@@ -57,8 +62,8 @@ export async function sendVerifyEmail(email: string, name: string, token: string
     from: process.env.SMTP_FROM,
     to: email,
     subject: `${title} | ${STORE.name}`,
-    text: `Olá, ${name}!\n\nFalta só confirmar o e-mail da sua conta na ${STORE.name} para enviar pedidos.\n\nAbra este link (vale 48 horas):\n${url}\n\nSe você não criou esta conta, ignore este e-mail.`,
-    html: page(title, `<p>Olá, ${escape(name)}! Falta só confirmar o e-mail da sua conta para enviar pedidos.</p><p style="margin:24px 0"><a href="${url}" style="background:#f26a0f;color:#1c0c00;font-weight:700;padding:14px 22px;border-radius:6px;text-decoration:none;display:inline-block">Confirmar e-mail</a></p><p>O link vale 48 horas. Se você não criou esta conta, ignore este e-mail.</p>`),
+    text: `Olá, ${name}! Boas-vindas à ${STORE.name}.\n\nFalta só confirmar o e-mail da sua conta para enviar pedidos.\n\nAbra este link (vale 48 horas):\n${url}\n\nSe você não criou esta conta, ignore este e-mail.${aboutText()}`,
+    html: page(title, `<p>Olá, ${escape(name)}! Boas-vindas à ${escape(STORE.name)}. Falta só confirmar o e-mail da sua conta para enviar pedidos.</p><p style="margin:24px 0"><a href="${url}" style="background:#f26a0f;color:#1c0c00;font-weight:700;padding:14px 22px;border-radius:6px;text-decoration:none;display:inline-block">Confirmar e-mail</a></p><p>O link vale 48 horas. Se você não criou esta conta, ignore este e-mail.</p>${aboutHtml()}`),
   });
 }
 
@@ -68,8 +73,8 @@ export async function sendOrderEmail(order: { email: string; name: string; code:
     from: process.env.SMTP_FROM,
     to: order.email,
     subject: `${title} | ${STORE.name}`,
-    text: `Olá, ${order.name}!\n\nSegue em anexo o seu pedido ${order.code} na ${STORE.name}.\n\nDúvidas? Fale com a loja no WhatsApp ${STORE.whatsappLabel}.`,
-    html: page(title, `<p>Olá, ${escape(order.name)}! Segue em anexo o seu pedido <b>${escape(order.code)}</b>.</p><p>Dúvidas? Fale com a loja no WhatsApp ${escape(STORE.whatsappLabel)}.</p>`),
+    text: `Olá, ${order.name}!\n\nSegue em anexo o seu pedido ${order.code} na ${STORE.name}.\n\nDúvidas? Fale com a loja no WhatsApp ${STORE.whatsappLabel}.${aboutText()}`,
+    html: page(title, `<p>Olá, ${escape(order.name)}! Segue em anexo o seu pedido <b>${escape(order.code)}</b>.</p><p>Dúvidas? Fale com a loja no WhatsApp ${escape(STORE.whatsappLabel)}.</p>${aboutHtml()}`),
     attachments: [{ filename: `pedido-${order.code}.pdf`, content: Buffer.from(order.pdf), contentType: "application/pdf" }],
   });
 }

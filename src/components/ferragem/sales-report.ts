@@ -114,7 +114,7 @@ export function report(sales: readonly Sale[], names: ReadonlyMap<string, string
   const cost = costed.reduce((sum, sale) => sum + sale.items.reduce((total, item) => total + item.cost! * item.qty, 0), 0);
   const categories = new Map<string, number>();
   for (const row of products) {
-    const name = names.get(row.category) ?? "Sem categoria";
+    const name = names.get(row.category) ?? (row.category === "servicos" ? "Serviços" : "Sem categoria");
     categories.set(name, (categories.get(name) ?? 0) + row.total);
   }
   const sold = products.reduce((sum, row) => sum + row.total, 0);

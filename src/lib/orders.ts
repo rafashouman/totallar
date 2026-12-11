@@ -4,7 +4,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { ObjectId, type Filter, type WithId } from "mongodb";
 import { STORE, mapsLink, readPlan, type PayPlan } from "@/components/ferragem/catalog-data";
 import {
-  totalsOf, usesCardPrice, type CustomerOrder, type OrderAddress, type OrderDraft, type OrderItem, type OrderOrigin, type PanelOrder, type PaymentMethod, type Sale, type SaleItem,
+  readParts, stockOfItem, totalsOf, usesCardPrice, type CustomerOrder, type OrderAddress, type OrderDraft, type OrderItem, type OrderOrigin, type PanelOrder, type PaymentMethod, type Sale, type SaleItem,
 } from "@/components/ferragem/order-model";
 import { ORDER_STATUSES, isOpen, type OrderMode, type OrderStatus } from "@/components/ferragem/order-status";
 import { STOCK_BASE, refreshStoreStock, saleDetails } from "@/lib/ferragem-catalog";
@@ -30,7 +30,8 @@ export type OrderDoc = {
   version?: number;
   origin?: OrderOrigin;
   customerId?: ObjectId;
-  items: { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice?: number; heavy?: boolean; stockKey?: string }[];
+  /** `stockKey` só existe em pedidos da época das variações: a baixa agora sai do código (as opções voltaram para ele). */
+  items: { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice?: number; heavy?: boolean; parts?: { sku: string; qty: number }[]; service?: boolean; stockKey?: string }[];
   customer: { name: string; phone: string; email?: string };
   mode: OrderMode;
   address: (Partial<OrderAddress> & { street: string; district: string }) | null;
@@ -84,11 +85,14 @@ function itemsOf(doc: OrderDoc): OrderItem[] {
   const cash = list.reduce((sum, item) => sum + item.cashPrice * item.qty, 0);
   const card = Math.max(cash, Number(doc.cardTotal ?? 0) - Number(doc.freight ?? 0));
   const ratio = cash > 0 ? card / cash : 1;
-  return list.map((item) => ({
-    slug: String(item.slug ?? ""), sku: String(item.sku ?? ""), name: String(item.name), qty: Number(item.qty), cashPrice: Number(item.cashPrice),
-    cardPrice: Number(item.cardPrice ?? Math.round(item.cashPrice * ratio)), heavy: Boolean(item.heavy),
-    ...(item.stockKey ? { stockKey: String(item.stockKey) } : {}),
-  }));
+  return list.map((item) => {
+    const parts = item.service ? [] : readParts(item.parts);
+    return {
+      slug: String(item.slug ?? ""), sku: String(item.sku ?? ""), name: String(item.name), qty: Number(item.qty), cashPrice: Number(item.cashPrice),
+      cardPrice: Number(item.cardPrice ?? Math.round(item.cashPrice * ratio)), heavy: Boolean(item.heavy),
+      ...(parts.length ? { parts } : {}), ...(item.service ? { service: true as const } : {}),
+    };
+  });
 }
 
 export function toPanelOrder(doc: WithId<OrderDoc>): PanelOrder {
@@ -182,7 +186,9 @@ async function syncClosing(_id: ObjectId) {
 
   const claimed = await collection.findOneAndUpdate({ _id, status: doc.status, stockApplied: sold ? { $ne: true } : true }, { $set: { stockApplied: sold } });
   if (claimed) {
-    await applyOrderToStock(STOCK_BASE, claimed.items.map((item) => ({ key: String(item.stockKey ?? item.sku ?? ""), qty: item.qty })), sold ? -1 : 1, `Pedido ${claimed.code}${sold ? "" : " (estorno)"}`);
+    // Combo dá baixa em cada item; serviço não mexe no estoque.
+    const moves = itemsOf(claimed).flatMap((item) => stockOfItem(item).map((part) => ({ key: part.sku, qty: part.qty * item.qty })));
+    await applyOrderToStock(STOCK_BASE, moves, sold ? -1 : 1, `Pedido ${claimed.code}${sold ? "" : " (estorno)"}`);
     refreshStoreStock();
   }
 
@@ -214,7 +220,7 @@ async function writeSale(doc: WithId<OrderDoc>) {
     customer: doc.customer?.name ?? "",
     district: doc.address?.district ?? "",
     items: items.map((item) => ({
-      sku: item.sku, name: item.name, ...detail(item.sku), qty: item.qty, total: (card ? item.cardPrice : item.cashPrice) * item.qty,
+      sku: item.sku, name: item.name, ...(item.service ? { category: "servicos", cost: 0 } : detail(item.sku)), qty: item.qty, total: (card ? item.cardPrice : item.cashPrice) * item.qty,
     })),
   };
   await (await sales()).updateOne({ _id: doc._id }, { $set: sale }, { upsert: true });
@@ -304,7 +310,7 @@ export async function createOrder(draft: OrderDraft, eta: string) {
   return code;
 }
 
-/** Guarda o link de pagamento mandado ao cliente e passa o pedido para parcelado por link. Só em pedido em aberto. */
+/** Guarda o link de pagamento mandado ao cliente e passa o pedido para cartão por link (sempre 1x). Só em pedido em aberto. */
 export async function savePaymentLink(_id: ObjectId, url: string, installments: number): Promise<PanelOrder | "sumiu" | "fechado"> {
   const collection = await orders();
   const current = await collection.findOne({ _id });

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
-import { hasPriceRange, NO_PHOTO, STORE, discountPercent, findCategory, installmentLabel, isUnavailable, money } from "@/components/ferragem/catalog-data";
+import { NO_PHOTO, STORE, discountPercent, findCategory, installmentLabel, isUnavailable, money } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct, readPhoto } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
 
@@ -77,9 +77,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
             </div>
           ) : (
             <>
-              {hasPriceRange(product) ? (
-                <div style={{ display: "flex", marginTop: 34, fontSize: 30, color: "#545d69" }}>A partir de</div>
-              ) : product.listPrice ? (
+              {product.listPrice ? (
                 <div style={{ display: "flex", marginTop: 34, fontSize: 30, color: "#545d69", textDecoration: "line-through" }}>{`De ${money(product.listPrice)}`}</div>
               ) : (
                 <div style={{ display: "flex", marginTop: 34 }} />

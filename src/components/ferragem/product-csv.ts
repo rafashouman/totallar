@@ -2,14 +2,13 @@
  * Importação e exportação de produtos em CSV. Mesmas regras no navegador (prévia) e no servidor (gravação).
  * Aceita ponto e vírgula, vírgula ou tabulação; nomes de coluna em português, com ou sem acento.
  */
-import { categoryNames, departments, stockKeyOf, type Category } from "./catalog-data";
+import { categoryNames, departments, isCombo, type Category } from "./catalog-data";
 import { fromInput, moneyInput, replaceMainPhoto, slugify, toInput, weightInput, type AdminProduct, type FieldErrors, type ProductInput, type StoredProduct } from "./product-form";
-import { splitOptions } from "./variation-form";
 
 export const CSV_MAX_ROWS = 3000;
 export const CSV_CHUNK = 150;
 
-type ColumnKey = Exclude<keyof ProductInput, "slug" | "images" | "priceBy" | "stockBy"> | "active" | "stock" | "minStock" | "optionStock";
+type ColumnKey = Exclude<keyof ProductInput, "slug" | "images" | "services"> | "active" | "stock" | "minStock";
 
 const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "sku", header: "codigo", aliases: ["sku", "cod", "referencia", "ref", "codigo_produto"] },
@@ -25,7 +24,6 @@ const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "costPrice", header: "preco_custo", aliases: ["custo"] },
   { key: "stock", header: "estoque", aliases: ["quantidade", "qtd", "saldo"] },
   { key: "minStock", header: "estoque_minimo", aliases: ["minimo"] },
-  { key: "optionStock", header: "estoque_variacao", aliases: ["estoque_por_opcao", "estoque_opcoes"] },
   { key: "barcode", header: "codigo_barras", aliases: ["ean", "gtin", "barras"] },
   { key: "weight", header: "peso_kg", aliases: ["peso"] },
   { key: "heavy", header: "pesado", aliases: ["volumoso", "produto_pesado"] },
@@ -36,8 +34,7 @@ const COLUMNS: { key: ColumnKey; header: string; aliases?: string[] }[] = [
   { key: "specs", header: "especificacoes", aliases: ["ficha", "ficha_tecnica"] },
   { key: "moreCategories", header: "outras_categorias", aliases: ["categorias_extras", "mais_categorias"] },
   { key: "together", header: "compre_junto", aliases: ["leve_junto", "sugestoes"] },
-  { key: "variations", header: "variacoes", aliases: ["variacao", "opcoes"] },
-  { key: "optionPrices", header: "precos_variacao", aliases: ["preco_variacao", "precos_opcoes", "precos_por_opcao"] },
+  { key: "combo", header: "combo", aliases: ["itens_combo", "kit"] },
   { key: "active", header: "na_loja", aliases: ["ativo", "publicado"] },
 ];
 
@@ -129,8 +126,6 @@ export type CsvItem = {
   active?: boolean;
   stock?: number;
   minStock?: number;
-  /** Saldo de cada opção (estoque por opção), pela chave de estoque. `undefined` = não mexer. */
-  optionStock?: Record<string, number>;
   errors: string[];
 };
 
@@ -200,33 +195,19 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
       else input.together = codes.map((code) => slugBySku.get(code)!);
     }
   }
-  if (v.variations) {
-    if (v.variations === "-") input.variations = [];
+  if (v.combo) {
+    if (v.combo === "-") input.combo = [];
     else {
-      // "Tensão: 110 V, 220 V | Cor: Branco, Preto"
-      const list = parts(v.variations).map((part) => {
-        const at = part.indexOf(":");
-        return { name: at > 0 ? part.slice(0, at).trim() : "", options: splitOptions(at > 0 ? part.slice(at + 1) : "") };
+      // "FM1001 x2 | FM1002": código e quantidade (sem quantidade, 1).
+      const list = parts(v.combo).map((part) => {
+        const match = /^([A-Za-z0-9]{1,11})\s*(?:[xX*]\s*(\d{1,2}))?$/.exec(part);
+        return match ? { sku: match[1].toUpperCase(), qty: Number(match[2] ?? 1) } : null;
       });
-      if (list.some((item) => !item.name || !item.options.length)) errors.push("variacoes: use \"Tensão: 110 V, 220 V | Cor: Branco, Preto\"");
-      else input.variations = list;
-    }
-  }
-  if (v.optionPrices) {
-    if (v.optionPrices === "-") { input.priceBy = ""; input.optionPrices = {}; }
-    else {
-      // "Tensão: 110 V = 89,90 / 94,90 | 220 V = 99,90 / 104,90" (à vista / cartão / "de", opcional)
-      const at = v.optionPrices.indexOf(":");
-      const name = at > 0 ? v.optionPrices.slice(0, at).trim() : "";
-      const rows = parts(at > 0 ? v.optionPrices.slice(at + 1) : "").map((part) => {
-        const [option = "", prices = ""] = part.split("=").map((piece) => piece.trim());
-        const [cash = "", card = "", list = ""] = prices.split("/").map((piece) => piece.trim());
-        return { option, cash, card: card || cash, list };
-      });
-      if (!name || !rows.length || rows.some((row) => !row.option || !row.cash)) errors.push("precos_variacao: use \"Tensão: 110 V = 89,90 / 94,90 | 220 V = 99,90 / 104,90\"");
+      if (list.some((part) => !part)) errors.push("combo: use \"FM1001 x2 | FM1002\" (código e quantidade)");
       else {
-        input.priceBy = name;
-        input.optionPrices = Object.fromEntries(rows.map(({ option, ...prices }) => [option, prices]));
+        const missing = list.filter((part) => !slugBySku.has(part!.sku)).map((part) => part!.sku);
+        if (missing.length) errors.push(`combo: código ${missing.join(", ").slice(0, 60)} não existe`);
+        else input.combo = list as { sku: string; qty: number }[];
       }
     }
   }
@@ -250,26 +231,7 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
   };
   const stock = whole("stock");
   const minStock = whole("minStock");
-  let optionStock: Record<string, number> | undefined;
-  const stockRows: { option: string; qty: number }[] = [];
-  if (v.optionStock) {
-    if (v.optionStock === "-") input.stockBy = "";
-    else {
-      // "Tensão: 110 V = 5 | 220 V = 3"
-      const at = v.optionStock.indexOf(":");
-      const name = at > 0 ? v.optionStock.slice(0, at).trim() : "";
-      const rows = parts(at > 0 ? v.optionStock.slice(at + 1) : "").map((part) => {
-        const [option = "", qty = ""] = part.split("=").map((piece) => piece.trim());
-        return { option, qty: qty === "" ? NaN : Number(qty) };
-      });
-      if (!name || !rows.length || rows.some((row) => !row.option || !Number.isInteger(row.qty) || row.qty < 0 || row.qty > 99_999)) {
-        errors.push("estoque_variacao: use \"Tensão: 110 V = 5 | 220 V = 3\" (números inteiros)");
-      } else {
-        input.stockBy = name;
-        stockRows.push(...rows);
-      }
-    }
-  }
+  if (input.combo.length && (stock !== undefined || minStock !== undefined)) errors.push("estoque: combo não tem estoque próprio (vem dos itens). Deixe a coluna vazia");
 
   if (!existing) {
     if (!input.brand) input.brand = "Sem marca";
@@ -285,16 +247,9 @@ export function buildRow(row: CsvRow, existing: StoredProduct | undefined, taken
   for (const [key, text] of Object.entries(check.errors as FieldErrors)) {
     if (key === "category" && badCategory) continue;
     if (key === "slug" && check.errors.name) continue;
-    errors.push(`${key === "stockBy" ? "estoque_variacao" : LABEL[key] ?? key}: ${text}`);
+    errors.push(`${LABEL[key] ?? key}: ${text}`);
   }
-  const split = check.product?.variations?.find((variation) => variation.stock);
-  if (split && stock !== undefined) errors.push(`estoque: o estoque deste produto é por ${split.name}. Use a coluna estoque_variacao`);
-  if (split && stockRows.length) {
-    const unknown = stockRows.filter((row) => !split.options.includes(row.option)).map((row) => row.option);
-    if (unknown.length) errors.push(`estoque_variacao: "${unknown.join(", ").slice(0, 60)}" não é opção de ${split.name} neste produto`);
-    else optionStock = Object.fromEntries(stockRows.map((row) => [stockKeyOf(sku, row.option), row.qty]));
-  }
-  return { line: row.line, sku, name: input.name || "(sem nome)", isNew, product: errors.length ? null : check.product, active, stock, minStock, optionStock, errors };
+  return { line: row.line, sku, name: input.name || "(sem nome)", isNew, product: errors.length ? null : check.product, active, stock, minStock, errors };
 }
 
 /** Monta todas as linhas e marca códigos repetidos. */
@@ -325,8 +280,6 @@ export const toCsv = (rows: readonly (readonly (string | number)[])[]) => `﻿${
 
 const HEADERS = COLUMNS.map((column) => column.header);
 
-const split = (product: AdminProduct) => product.variations?.find((variation) => variation.stock);
-
 export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<string, { qty: number; min: number }>, categories: readonly Category[]) {
   const names = categoryNames(categories);
   const skuBySlug = new Map(products.map((product) => [product.slug, product.sku]));
@@ -335,13 +288,9 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
       case "category": return names.get(product.category) ?? product.category;
       case "subcategory": return product.subcategory ? names.get(product.subcategory) ?? product.subcategory : "";
       case "cashPrice": case "cardPrice": case "listPrice": case "costPrice": return moneyInput(product[key]);
-      // Estoque por opção vai em estoque_variacao; as colunas do produto ficam vazias.
-      case "stock": return split(product) ? "" : stock.get(product.sku)?.qty ?? "";
-      case "minStock": return split(product) ? "" : stock.get(product.sku)?.min ?? "";
-      case "optionStock": {
-        const by = split(product);
-        return by ? `${by.name}: ${by.options.map((option) => `${option} = ${stock.get(stockKeyOf(product.sku, option))?.qty ?? 0}`).join(" | ")}` : "";
-      }
+      // Combo não tem estoque próprio: as colunas ficam vazias.
+      case "stock": return isCombo(product) ? "" : stock.get(product.sku)?.qty ?? "";
+      case "minStock": return isCombo(product) ? "" : stock.get(product.sku)?.min ?? "";
       case "weight": return weightInput(product.weight);
       case "heavy": return product.heavy ? "sim" : "nao";
       case "installments": return product.installments ?? "";
@@ -349,13 +298,7 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
       case "specs": return product.specs.map(([label, value]) => `${label}: ${value}`).join(" | ");
       case "moreCategories": return (product.moreCategories ?? []).map((slug) => names.get(slug) ?? slug).join(" | ");
       case "together": return (product.together ?? []).flatMap((slug) => skuBySlug.get(slug) ?? []).join(" | ");
-      case "variations": return (product.variations ?? []).map((variation) => `${variation.name}: ${variation.options.join("; ")}`).join(" | ");
-      case "optionPrices": {
-        const priced = product.variations?.find((variation) => variation.prices?.length);
-        return priced
-          ? `${priced.name}: ${priced.prices!.map((price) => `${price.option} = ${[price.cashPrice, price.cardPrice, ...(price.listPrice ? [price.listPrice] : [])].map(moneyInput).join(" / ")}`).join(" | ")}`
-          : "";
-      }
+      case "combo": return (product.combo ?? []).map((part) => `${part.sku} x${part.qty}`).join(" | ");
       default: return product[key] ?? "";
     }
   }))]);
@@ -363,5 +306,5 @@ export function exportCsv(products: readonly AdminProduct[], stock: ReadonlyMap<
 
 export const templateCsv = () => toCsv([
   HEADERS,
-  ["EX0001", "Martelo de borracha 60 mm", "Marca do produto", "Ferramentas manuais", "", "unidade", "39,90", "42,90", "", "49,90", "22,00", 12, 3, "", "", "0,6", "nao", "", "", "Cabeça de borracha que não marca o piso.", "Texto longo da página do produto (opcional).", "Cabeça: 60 mm | Cabo: Madeira", "", "", "", "", "sim"],
+  ["EX0001", "Martelo de borracha 60 mm", "Marca do produto", "Ferramentas manuais", "", "unidade", "39,90", "42,90", "", "49,90", "22,00", 12, 3, "", "0,6", "nao", "", "", "Cabeça de borracha que não marca o piso.", "Texto longo da página do produto (opcional).", "Cabeça: 60 mm | Cabo: Madeira", "", "", "", "sim"],
 ]);

@@ -5,7 +5,7 @@ import { Download } from "lucide-react";
 import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { pairs, stalled, weekdays } from "@/components/gestao/insights";
 import type { ResultOrder, StockLevel } from "@/components/gestao/model";
-import { categoryNames, money, stockKeysOf, type Category, type Product } from "./catalog-data";
+import { categoryNames, isCombo, money, type Category, type Product } from "./catalog-data";
 import { ChartCard, ColumnChart, RankChart } from "./Graficos";
 import { paymentLabel } from "./order-model";
 import { csvMoney, dateOf, downloadCsv, whenOf } from "./panel-utils";
@@ -194,12 +194,8 @@ export function VendasTab({ products, categories, onExpired }: { products: reado
   );
 }
 
-/** Saldo de cada produto pelo código: com estoque por opção, a soma das opções. */
-function productLevels(products: readonly Pick<Product, "sku" | "variations">[], levels: readonly StockLevel[]): StockLevel[] {
+/** Saldo de cada produto pelo código. Combo fica de fora: o saldo dele é o dos itens. */
+function productLevels(products: readonly Pick<Product, "sku" | "combo">[], levels: readonly StockLevel[]): StockLevel[] {
   const byKey = new Map(levels.map((level) => [level.key, level]));
-  return products.flatMap((product) => {
-    const found = stockKeysOf(product).flatMap(({ key }) => byKey.get(key) ?? []);
-    if (!found.length) return [];
-    return [{ key: product.sku, qty: found.reduce((sum, level) => sum + level.qty, 0), min: 0, updatedAt: Math.max(...found.map((level) => level.updatedAt)) }];
-  });
+  return products.flatMap((product) => (isCombo(product) ? [] : byKey.get(product.sku) ?? []));
 }

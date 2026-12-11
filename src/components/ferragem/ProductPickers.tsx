@@ -3,10 +3,10 @@
 import { useId, useState } from "react";
 import { X } from "lucide-react";
 import g from "@/components/gestao/gestao.module.css";
-import { departments, subcategoriesOf, type Category, type Variation } from "./catalog-data";
+import { departments, isCombo, money, subcategoriesOf, type Category, type ComboPart } from "./catalog-data";
 import { normalize } from "./panel-utils";
-import { LIMITS, type AdminProduct, type OptionPriceInput } from "./product-form";
-import type { VariationType } from "./variation-form";
+import { LIMITS, type AdminProduct } from "./product-form";
+import type { AdminService } from "./service-form";
 
 /**
  * Categorias do produto num lugar só: uma linha por categoria, cada uma com departamento e subcategoria.
@@ -122,159 +122,98 @@ export function TogetherPicker({ products, self, value, onChange, error }: {
 }
 
 /**
- * Variações do produto: escolhe no menu um tipo cadastrado na aba Variações e marca as opções que este produto tem.
- * Uma variação que saiu do cadastro continua aqui até ser tirada.
+ * Itens do combo: busca produtos já cadastrados (combos não entram) e define a quantidade de cada um.
+ * Mostra quanto os itens custam separados, para a loja comparar com o preço do combo.
  */
-export type Pricing = { priceBy: string; optionPrices: Record<string, OptionPriceInput> };
-
-export function VariationsPicker({ types, value, onChange, onManage, error, pricing, onPricing, basePrice, priceError, stockBy, onStockBy, stockError, isNew }: {
-  types: readonly VariationType[];
-  value: readonly Variation[];
-  onChange: (value: Variation[]) => void;
-  onManage: () => void;
+export function ComboPicker({ products, self, value, onChange, error }: {
+  products: readonly AdminProduct[];
+  /** Código deste produto: não entra no próprio combo. */
+  self: string;
+  value: readonly ComboPart[];
+  onChange: (value: ComboPart[]) => void;
   error?: React.ReactNode;
-  /** Qual variação muda o preço e o preço de cada opção. */
-  pricing: Pricing;
-  onPricing: (value: Pricing) => void;
-  /** Preço do produto, para começar as opções com ele. */
-  basePrice: OptionPriceInput;
-  priceError?: React.ReactNode;
-  /** Variação que separa o estoque (cada opção com saldo próprio), ou vazio. */
-  stockBy: string;
-  onStockBy: (name: string) => void;
-  stockError?: React.ReactNode;
-  /** Produto novo: ainda não tem saldo para levar à primeira opção. */
-  isNew: boolean;
 }) {
+  const [query, setQuery] = useState("");
   const id = useId();
-  const byName = new Map(types.map((type) => [type.name, type]));
-  // Opções na ordem da aba Variações; opção que saiu de lá mas o produto ainda tem vem no fim.
-  const optionsOf = (variation: Variation) => {
-    const type = byName.get(variation.name);
-    return type ? [...type.options, ...variation.options.filter((option) => !type.options.includes(option))] : variation.options;
-  };
-  const available = types.filter((type) => !value.some((variation) => variation.name === type.name));
-  const full = value.length >= LIMITS.variations;
-  const toggle = (index: number, option: string) => {
-    const variation = value[index];
-    const chosen = variation.options.includes(option) ? variation.options.filter((item) => item !== option) : [...variation.options, option];
-    const ordered = optionsOf({ ...variation, options: chosen }).filter((item) => chosen.includes(item));
-    onChange(value.map((item, at) => (at === index ? { ...item, options: ordered } : item)));
-  };
+  const bySku = new Map(products.map((product) => [product.sku, product]));
+  const terms = normalize(query).split(/\s+/).filter(Boolean);
+  const results = terms.length
+    ? products.filter((product) => !isCombo(product) && product.sku !== self && !value.some((part) => part.sku === product.sku)
+      && terms.every((term) => normalize(`${product.name} ${product.sku} ${product.brand}`).includes(term))).slice(0, 8)
+    : [];
+  const full = value.length >= LIMITS.comboParts;
+  const known = value.every((part) => bySku.has(part.sku));
+  const separate = value.reduce((sum, part) => sum + (bySku.get(part.sku)?.cashPrice ?? 0) * part.qty, 0);
+  const setQty = (sku: string, qty: number) => onChange(value.map((part) => (part.sku === sku ? { ...part, qty } : part)));
   return (
     <fieldset className={g.picker}>
-      <legend>Variações (opcional)</legend>
-      <div className={g.addRow}>
-        <label htmlFor={`${id}-tipo`} className={g.srOnly}>Adicionar variação</label>
-        <select
-          id={`${id}-tipo`}
-          value=""
-          disabled={full || available.length === 0}
-          onChange={(e) => { const type = byName.get(e.target.value); if (type) onChange([...value, { name: type.name, options: [] }]); }}
-        >
-          <option value="">{full ? `Limite de ${LIMITS.variations} variações` : available.length ? "Adicionar variação…" : "Todas as variações já estão no produto"}</option>
-          {available.map((type) => <option key={type.slug} value={type.name}>{type.name}</option>)}
-        </select>
-        <button type="button" className={g.ghost} onClick={onManage}>Criar ou editar variações</button>
-      </div>
-      {value.map((variation, index) => {
-        const options = optionsOf(variation);
-        return (
-          <div key={variation.name} className={g.pickGroup}>
-            <div className={g.chips}>
-              <b style={{ alignSelf: "center" }}>{variation.name}</b>
-              <small style={{ alignSelf: "center" }}>{variation.options.length ? `${variation.options.length} de ${options.length} opções` : "Marque as opções que este produto tem"}</small>
-              <button
-                type="button"
-                className={g.ghost}
-                style={{ padding: "2px 8px" }}
-                onClick={() => {
-                  onChange(value.filter((_, at) => at !== index));
-                  if (pricing.priceBy === variation.name) onPricing({ priceBy: "", optionPrices: {} });
-                  if (stockBy === variation.name) onStockBy("");
-                }}
-              >
-                Tirar
+      <legend>Itens do combo</legend>
+      <small>Escolha os produtos já cadastrados que formam o combo e quantas unidades de cada. O estoque do combo vem dos itens: ele fica disponível enquanto der para montar um, e a venda dá baixa em cada item.</small>
+      <ol className={g.comboParts} aria-label="Itens escolhidos">
+        {value.map((part) => {
+          const product = bySku.get(part.sku);
+          return (
+            <li key={part.sku} data-off={!product || product.active === false ? "" : undefined}>
+              <span>{product ? product.name : "Produto apagado"}<small>{part.sku}{product ? ` · ${money(product.cashPrice)} à vista` : ""}{product?.active === false ? " · fora da loja" : ""}</small></span>
+              <label>Qtd
+                <input type="number" min={1} max={LIMITS.comboQty} inputMode="numeric" value={part.qty} onChange={(e) => setQty(part.sku, Math.max(1, Math.min(LIMITS.comboQty, Number(e.target.value) || 1)))} />
+              </label>
+              <button type="button" className={g.ghost} aria-label={`Tirar ${product?.name ?? part.sku}`} title="Tirar" onClick={() => onChange(value.filter((item) => item.sku !== part.sku))}><X size={14} aria-hidden="true" /></button>
+            </li>
+          );
+        })}
+        {value.length === 0 && <li><small>Nenhum item escolhido.</small></li>}
+      </ol>
+      {value.length > 0 && known && <small>Os itens separados custam {money(separate)} à vista.</small>}
+      <label htmlFor={`${id}-busca`} className={g.srOnly}>Buscar produto para o combo</label>
+      <input id={`${id}-busca`} type="search" value={query} disabled={full} onChange={(e) => setQuery(e.target.value)} placeholder={full ? `Limite de ${LIMITS.comboParts} produtos` : "Buscar produto por nome, código ou marca"} autoComplete="off" />
+      {results.length > 0 && (
+        <ul className={g.pickResults}>
+          {results.map((product) => (
+            <li key={product.slug}>
+              <button type="button" onClick={() => { onChange([...value, { sku: product.sku, qty: 1 }]); setQuery(""); }}>
+                + {product.name}<small>{product.sku} · {money(product.cashPrice)}{product.active ? "" : " · fora da loja"}</small>
               </button>
-            </div>
-            <div className={g.chips} role="group" aria-label={`Opções de ${variation.name}`}>
-              {options.map((option) => (
-                <button key={option} type="button" className={g.chipToggle} aria-pressed={variation.options.includes(option)} onClick={() => toggle(index, option)}>{option}</button>
-              ))}
-            </div>
-            <label className={g.check}>
-              <input
-                type="checkbox"
-                checked={pricing.priceBy === variation.name}
-                onChange={(e) => {
-                  if (!e.target.checked) { onPricing({ priceBy: "", optionPrices: {} }); return; }
-                  // Começa cada opção com o preço atual do produto; é só ajustar o que muda.
-                  const start = pricing.priceBy === variation.name ? pricing.optionPrices : {};
-                  onPricing({ priceBy: variation.name, optionPrices: Object.fromEntries(options.map((option) => [option, start[option] ?? { ...basePrice }])) });
-                }}
-              />
-              O preço muda conforme {variation.name.toLowerCase()}
-            </label>
-            {pricing.priceBy === variation.name && (
-              <OptionPrices
-                options={variation.options}
-                value={pricing.optionPrices}
-                basePrice={basePrice}
-                onChange={(optionPrices) => onPricing({ priceBy: variation.name, optionPrices })}
-              />
-            )}
-            <label className={g.check}>
-              <input type="checkbox" checked={stockBy === variation.name} onChange={(e) => onStockBy(e.target.checked ? variation.name : "")} />
-              Cada {variation.name.toLowerCase()} tem estoque próprio
-            </label>
-            {stockBy === variation.name && (
-              <small>
-                No Estoque, cada opção marcada vira uma linha com saldo próprio. Na loja, a opção sem saldo aparece como esgotada.
-                {isNew ? " Depois de salvar, dê entrada de cada opção na aba Estoque." : " Ao salvar, o saldo atual do produto vai para a primeira opção; acerte as outras na aba Estoque."}
-              </small>
-            )}
-          </div>
-        );
-      })}
-      <small>
-        O cliente escolhe uma opção de cada variação antes de pôr no carrinho. Se o preço muda conforme a opção, marque isso na variação
-        (só uma por produto): a loja mostra &quot;a partir de&quot; com o menor preço. O estoque é do produto, a não ser que uma variação
-        (só uma) tenha estoque próprio por opção. Variação sem opção marcada não é salva.
-      </small>
+            </li>
+          ))}
+        </ul>
+      )}
+      {terms.length > 0 && results.length === 0 && <small>Nenhum produto com essa busca (combos não entram em outro combo).</small>}
       {error}
-      {priceError}
-      {stockError}
     </fieldset>
   );
 }
 
-/** Preço de cada opção marcada: à vista, cartão e "de" (opcional). */
-function OptionPrices({ options, value, basePrice, onChange }: {
-  options: readonly string[];
-  value: Record<string, OptionPriceInput>;
-  basePrice: OptionPriceInput;
-  onChange: (value: Record<string, OptionPriceInput>) => void;
+/** Serviços que o cliente pode incluir junto com este produto (cadastrados na aba Serviços). */
+export function ServicesPicker({ services, value, onChange, onManage, error }: {
+  services: readonly AdminService[];
+  value: readonly string[];
+  onChange: (value: string[]) => void;
+  onManage: () => void;
+  error?: React.ReactNode;
 }) {
-  if (!options.length) return <small>Marque as opções acima para pôr o preço de cada uma.</small>;
-  const set = (option: string, key: keyof OptionPriceInput, text: string) =>
-    onChange({ ...value, [option]: { ...(value[option] ?? basePrice), [key]: text } });
+  // Serviço que saiu do cadastro mas ainda está no produto aparece até ser desmarcado.
+  const gone = value.filter((slug) => !services.some((service) => service.slug === slug));
+  const toggle = (slug: string) => onChange(value.includes(slug) ? value.filter((item) => item !== slug) : [...value, slug]);
   return (
-    <div className={g.optionPrices} role="group" aria-label="Preço de cada opção">
-      <span aria-hidden="true">Opção</span>
-      <span aria-hidden="true">À vista (Pix)</span>
-      <span aria-hidden="true">Total no cartão</span>
-      <span aria-hidden="true">Preço &quot;de&quot; (opcional)</span>
-      {options.map((option) => {
-        const price = value[option] ?? basePrice;
-        return (
-          <div key={option} className={g.optionPriceRow}>
-            <b>{option}</b>
-            <input inputMode="decimal" aria-label={`${option}: à vista no Pix`} value={price.cash} placeholder="44,90" onChange={(e) => set(option, "cash", e.target.value)} />
-            <input inputMode="decimal" aria-label={`${option}: total no cartão`} value={price.card} placeholder="47,90" onChange={(e) => set(option, "card", e.target.value)} />
-            <input inputMode="decimal" aria-label={`${option}: preço "de" (opcional)`} value={price.list} placeholder="59,90" onChange={(e) => set(option, "list", e.target.value)} />
-          </div>
-        );
-      })}
-    </div>
+    <fieldset className={g.picker}>
+      <legend>Serviços junto com o produto (opcional)</legend>
+      {services.length === 0 && gone.length === 0 && <small>Nenhum serviço cadastrado ainda.</small>}
+      <div className={g.chips} role="group" aria-label="Serviços oferecidos com este produto">
+        {services.map((service) => (
+          <button key={service.slug} type="button" className={g.chipToggle} aria-pressed={value.includes(service.slug)} onClick={() => toggle(service.slug)}>
+            {service.name} · {money(service.price)}{service.active ? "" : " (fora da loja)"}
+          </button>
+        ))}
+        {gone.map((slug) => (
+          <button key={slug} type="button" className={g.chipToggle} aria-pressed onClick={() => toggle(slug)}>Serviço apagado ({slug})</button>
+        ))}
+      </div>
+      <div className={g.addRow}>
+        <button type="button" className={g.ghost} onClick={onManage}>Criar ou editar serviços</button>
+      </div>
+      <small>Na página do produto, o cliente marca o serviço e ele entra no carrinho junto, com uma unidade para cada produto.</small>
+      {error}
+    </fieldset>
   );
 }

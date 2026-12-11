@@ -1,6 +1,6 @@
 # Total Lar — Guia de uso da loja
 
-**Atualizado em:** 03/12/2026  
+**Atualizado em:** 11/12/2026  
 **Para quem é:** responsáveis pela loja, atendentes e pessoas que compram pelo catálogo.
 
 Este guia foi preparado com base nos recursos encontrados no projeto Total Lar. A versão analisada ainda contém avisos de demonstração. Antes de divulgar o catálogo para compras reais, confira com o responsável pelo site se os produtos, preços, entregas e formas de pagamento já foram aprovados pela loja.
@@ -34,21 +34,33 @@ Três regras ajudam a usar o sistema corretamente:
 
 - **Pedido ainda não é venda.** Ele entra nas vendas quando a loja o fecha como entregue ou retirado e informa o pagamento recebido.
 - **O site não confirma o pagamento sozinho.** A loja confere o Pix, o dinheiro, o cartão ou o pagamento por link.
-- **A baixa no estoque acontece no fechamento.** Ela vale para os produtos cujo controle de estoque já foi iniciado. Evite lançar uma segunda saída para o mesmo pedido.
+- **A baixa no estoque acontece no fechamento.** Todo produto tem estoque controlado; combo dá baixa em cada item dele, e serviço não mexe no estoque. Evite lançar uma segunda saída para o mesmo pedido.
 
 Os preços e prazos mostrados servem para orientar o pedido. A equipe confirma estoque, valores e entrega com o cliente.
+
+A página [Sobre a Total Lar](https://www.totallar.com/sobre) explica ao cliente como funciona o atendimento, a política de entregas, as formas de pagamento, trocas e garantia. O link fica no rodapé do site e vai junto no e-mail do pedido e no e-mail de confirmação do cadastro. O texto está em `docs/sobre-a-total-lar.md`; para mudar a página, peça ao responsável pelo site.
 
 ## 2. Como o cliente faz um pedido
 
 ### Encontrar produtos
 
 1. Abra o catálogo.
-2. Escolha um departamento ou use a busca por nome, marca ou código.
+2. Escolha um departamento (e, se houver, uma subcategoria) ou use a busca por nome, marca ou código.
 3. Se desejar, marque **Só ofertas** ou ordene por **Menor preço** ou **Maior desconto**.
 4. Abra o produto para ver detalhes, ficha técnica e opções de pagamento.
-5. Escolha a quantidade e adicione ao carrinho.
+5. Se a loja oferecer um serviço com o produto, como a instalação, marque-o em **Serviços da loja**.
+6. Escolha a quantidade e adicione ao carrinho.
 
-Na página do produto, a pessoa também pode consultar o CEP, tirar uma dúvida com a loja e compartilhar o link por WhatsApp, outras redes ou **Copiar link**. Em alguns celulares, aparece a opção de compartilhar com mais aplicativos.
+Na página do produto, a pessoa também pode consultar o CEP, tirar uma dúvida com a loja e compartilhar o link por WhatsApp, outras redes ou **Copiar link**. Em alguns celulares, aparece a opção de compartilhar com mais aplicativos. Mais abaixo aparecem **Compre junto** (produtos escolhidos pela loja) e produtos parecidos.
+
+O que o cliente vê em casos especiais:
+
+| Caso | Na loja |
+| --- | --- |
+| **Produto sem estoque** | Aparece como **Indisponível**, sem preço, com o botão para consultar a loja pelo WhatsApp. Não dá para pôr no carrinho |
+| **Pouco estoque** | Com 5 unidades ou menos, aparece, por exemplo, “Últimas 3 unidades em estoque”. O carrinho não aceita mais que o saldo |
+| **Combo** | Selo “Combo”, a lista do que vem nele e quanto o cliente economiza em relação aos itens separados |
+| **Serviço** | Entra no carrinho como uma linha à parte, com uma unidade para cada produto; dá para mudar a quantidade ou tirar. Se o produto sair do carrinho, o serviço sai junto |
 
 ### Conferir e enviar
 
@@ -64,6 +76,8 @@ Na página do produto, a pessoa também pode consultar o CEP, tirar uma dúvida 
 
 Quando o registro funciona, aparece um código como **TL-ABCDE**. Use esse código para localizar o atendimento. Se o WhatsApp não abrir, toque em **Abrir o WhatsApp com o pedido** na tela de confirmação.
 
+Ao enviar, o site confere o estoque de novo, somando combos e produtos avulsos que usam o mesmo item. Se faltar saldo, avisa quanto há disponível para o cliente ajustar o carrinho.
+
 Se aparecer um aviso de que o pedido não foi registrado, ainda pode ser possível enviá-lo pelo WhatsApp. Nesse caso, a loja deve conferir a conversa e, se necessário, lançar o pedido manualmente no painel.
 
 ### Frete e parcelas
@@ -72,10 +86,10 @@ Se aparecer um aviso de que o pedido não foi registrado, ainda pode ser possív
 | --- | --- |
 | Retirada na loja | Sem frete |
 | Entrega sem produto marcado como pesado | Sem frete |
-| Entrega com produto marcado como pesado ou volumoso | R$ 25,00 uma vez por pedido |
-| Cartão | Até 10 parcelas, respeitando o valor mínimo de R$ 30,00 por parcela. No cadastro do produto, o campo "Parcelas no cartão" vem em "Máximo possível" e permite escolher menos parcelas |
+| Entrega com produto marcado como pesado ou volumoso (ou combo com item pesado) | R$ 25,00 uma vez por pedido |
+| Cartão | Na maquininha, até 10 parcelas, respeitando o valor mínimo de R$ 30,00 por parcela. Pelo link de pagamento, sempre 1x no cartão. No cadastro do produto, o campo "Parcelas no cartão" vem em "Máximo possível" e permite escolher menos parcelas |
 
-O número de parcelas depende do total no cartão. A taxa de entrega não é multiplicada pelo número de produtos pesados. O peso informado em kg, sozinho, não muda o frete: o que define a cobrança é a marcação de produto pesado no cadastro.
+O número de parcelas da maquininha depende do total no cartão e do produto com o menor limite de parcelas no carrinho. Serviço tem o mesmo preço à vista e no cartão. A taxa de entrega não é multiplicada pelo número de produtos pesados. O peso informado em kg, sozinho, não muda o frete: o que define a cobrança é a marcação de produto pesado no cadastro.
 
 Se o CEP estiver fora da área atendida, o cliente pode escolher retirada ou conversar com a loja.
 
@@ -90,6 +104,9 @@ Se o CEP estiver fora da área atendida, o cliente pode escolher retirada ou con
 3. Preencha o endereço se desejar; ele pode ser informado depois.
 4. Leia e aceite a política de privacidade.
 5. Toque em **Criar minha conta**.
+6. Abra o e-mail de boas-vindas e toque em **Confirmar e-mail**. O link vale 48 horas.
+
+Quem está conectado só consegue enviar pedidos depois de confirmar o e-mail. Se o link vencer ou não chegar, peça outro em **Minha conta**. O e-mail de confirmação também traz o link da página Sobre a Total Lar.
 
 ### Usar Minha conta
 
@@ -126,13 +143,13 @@ O acesso da loja é separado da conta de comprador. Se ainda não recebeu a senh
 | Aba | Para que serve |
 | --- | --- |
 | **Pedidos** | Atender, editar, acompanhar, fechar e enviar pedidos |
-| **Vendas** | Ver valores vendidos, gráficos e produtos mais vendidos |
-| **Relatórios** | Buscar pedidos por período, filtrar, exportar e imprimir |
+| **Financeiro** | Reúne três abas: **Vendas** (valores vendidos, gráficos e produtos mais vendidos), **Relatórios** (pedidos por período, filtros, exportação e impressão) e **Pagamento** (link padrão de pagamento) |
+| **Produtos** | Cadastrar produtos e combos, corrigir, duplicar e retirar da vitrine |
+| **Categorias** | Criar departamentos e subcategorias, ícones e o que aparece no menu |
+| **Serviços** | Cadastrar serviços, como instalação, com o preço de cada um |
 | **Banners** | Escolher os produtos do carrossel no topo da loja |
-| **Produtos** | Cadastrar, corrigir, duplicar e retirar produtos da vitrine |
 | **Estoque** | Registrar entradas, saídas e quantidade mínima |
 | **Entregas** | Definir regiões atendidas e prazos |
-| **Pagamento** | Salvar um link padrão para os atendimentos |
 | **Clientes** | Consultar pessoas com conta e ajudar a recuperar o acesso |
 
 Use **Sair** ao terminar em aparelho compartilhado. O acesso pode terminar após 12 horas ou quando o sistema for reiniciado; nesse caso, entre novamente. Depois de várias tentativas de senha errada, aguarde alguns minutos antes de tentar outra vez.
@@ -170,7 +187,7 @@ A tela de Pedidos carrega os 300 registros mais recentes. Para consultar outros 
 7. Depois da entrega ou retirada e da conferência do pagamento, toque em **Marcar como entregue** ou **Marcar como retirado**.
 8. Escolha como o cliente pagou, confira o **Valor recebido (R$)** e toque em **Registrar venda**.
 
-O valor sugerido pode ser ajustado se houve outro valor combinado. O fechamento inclui a venda nos resultados e dá baixa nos produtos com estoque controlado.
+O valor sugerido pode ser ajustado se houve outro valor combinado. O fechamento inclui a venda nos resultados e dá baixa no estoque: produto comum no próprio saldo, combo em cada item dele. Serviço não mexe no estoque.
 
 ### Corrigir, reabrir ou cancelar
 
@@ -178,7 +195,8 @@ O valor sugerido pode ser ajustado se houve outro valor combinado. O fechamento 
 - Para corrigir um pedido fechado, use **Reabrir pedido**. A venda é estornada no sistema e o estoque é devolvido. Depois de corrigir, feche novamente quando o atendimento estiver concluído.
 - Para cancelar um pedido aberto, use **Cancelar**.
 - Para cancelar um pedido fechado, use **Cancelar venda**. O valor sai das vendas e o estoque volta.
-- Um pedido cancelado pode ser apagado por **Apagar**. Essa exclusão não pode ser desfeita pela tela.
+- Um pedido cancelado pode ser apagado por **Apagar**.
+- Se o pedido foi feito pelo link de pagamento, o envio do e-mail do pedido traz também o link da página Sobre a Total Lar. Essa exclusão não pode ser desfeita pela tela.
 
 Cancelar uma venda no site não devolve dinheiro ao cliente automaticamente. Se necessário, faça o estorno também no banco ou no meio de pagamento e confira a devolução física dos produtos.
 
@@ -189,12 +207,12 @@ Se o pedido foi fechado com saldo de estoque insuficiente, confira a contagem ao
 Use esse recurso para vendas combinadas no balcão ou pelo WhatsApp, ou para corrigir um atendimento já registrado.
 
 1. Na aba **Pedidos**, toque em **Novo pedido** ou em **Editar** no pedido existente.
-2. Busque os produtos por nome, código ou código de barras e adicione os itens.
+2. Busque produtos, combos ou serviços por nome, código ou código de barras e adicione os itens. Combo entra como uma linha e, no fechamento, dá baixa em cada item; serviço aparece marcado como “Serviço”.
 3. Confira quantidades e preços à vista e cartão.
 4. Preencha os dados do cliente. Informe telefone se precisar enviar mensagens e e-mail se desejar mandar o PDF por e-mail.
 5. Escolha entrega ou retirada e confira o endereço.
 6. Confira **Frete** e **Desconto**. O pedido manual pode precisar de ajuste de frete; a tela oferece um botão para usar o frete sugerido quando o valor estiver diferente.
-7. Selecione a preferência de pagamento e, quando houver, as parcelas.
+7. Selecione a preferência de pagamento e, na maquininha, as parcelas. Link de pagamento é sempre 1x.
 8. Preencha a observação do cliente ou a anotação interna.
 9. Toque em **Lançar pedido** ou **Salvar pedido**.
 
@@ -227,27 +245,28 @@ O link mostra os dados atuais do pedido: se você editar os valores depois, eles
 ### Cadastrar um produto
 
 1. Abra **Produtos** e toque em **+ Novo produto**.
-2. Preencha nome, código, marca e categoria.
+2. Preencha nome, código, marca e categorias.
 3. Confira o link sugerido para o produto.
 4. Preencha os preços e a unidade de venda.
 5. Envie as fotos, escolha a principal e escreva o resumo do produto.
 6. Preencha os campos opcionais que fizerem sentido.
-7. Se houver controle, informe estoque inicial e estoque mínimo.
+7. Informe o estoque inicial e, se quiser, o estoque mínimo. Vazio ou 0: o produto aparece como indisponível até a entrada no Estoque.
 8. Toque em **Salvar na loja** e use **Ver** para conferir a página.
 
 | Campo | O que informar |
 | --- | --- |
 | **Nome** | Nome claro para o cliente identificar o produto |
-| **Código (SKU)** | Código único da loja, como `FM-1010`; use letras, números e hífen |
+| **Código (SKU)** | Código único da loja, como `FM1010`; até 11 letras e números, sem espaço, hífen ou acento |
 | **Link do produto** | Parte do endereço gerada pelo nome; confira antes do primeiro cadastro |
 | **Marca** | Fabricante ou marca do produto |
-| **Categoria** | Um dos departamentos disponíveis |
+| **Categorias** | A primeira linha é a principal (departamento e, se quiser, subcategoria): é a usada no caminho da página e no Google. Com **+ Outra categoria** o produto aparece também em outros departamentos ou subcategorias, até 10 |
 | **Unidade** | Como é vendido: unidade, kit, saco, rolo etc. |
 | **Preço “de”** | Preço anterior opcional, maior que o preço à vista |
 | **À vista (Pix)** | Preço à vista, como `44,90` |
 | **Total no cartão** | Valor total no cartão, e não o valor de uma parcela; deve ser igual ou maior que o à vista |
+| **Parcelas no cartão** | “Máximo possível” ou um limite menor para este produto. Vale para a maquininha |
 | **Selo** | Texto curto, como “Oferta” |
-| **Fotos** | Até 8 imagens por produto; sem nenhuma aparece um ícone |
+| **Fotos** | Até 5 imagens por produto; sem nenhuma aparece a imagem padrão |
 | **Custo** | Valor pago pela loja; ajuda no cálculo da margem e não aparece ao comprador |
 | **Peso em kg** | Informação do produto, como `1,5` |
 | **Código de barras** | Número de 8 a 14 dígitos, se houver |
@@ -255,16 +274,44 @@ O link mostra os dados atuais do pedido: se você editar os valores depois, eles
 | **Descrição completa** | Detalhes adicionais opcionais |
 | **Especificações** | Uma por linha, como `Material: Aço` e `Tamanho: 8 polegadas`; até 12 linhas |
 | **Produto pesado ou volumoso** | Marque para aplicar o frete de produto pesado quando houver entrega |
+| **Serviços junto com o produto** | Serviços da aba **Serviços** que o cliente pode incluir na página deste produto |
+| **Compre junto** | Até 8 outros produtos sugeridos na página deste produto e no carrinho de quem levar ele. Produto indisponível ou fora da loja não aparece para o cliente |
 
-O código e o link ficam fixos depois do primeiro cadastro. Para criar uma variação parecida, use **Duplicar**, preencha um novo código e confira o novo link antes de salvar.
+O código e o link ficam fixos depois do primeiro cadastro. Para criar um produto parecido (outra tensão, cor ou tamanho), use **Duplicar**, preencha um novo código e confira o novo link antes de salvar. Cada produto é único, com preço e estoque próprios.
 
-As categorias disponíveis são Ferramentas manuais, Ferramentas elétricas, Material elétrico, Hidráulica, Tintas e pintura, Construção, Fixação e ferragens, e Jardim e casa. Criar outro departamento exige ajuste pelo responsável pelo site.
+### Criar um combo
+
+Combo junta produtos já cadastrados num produto só, com preço próprio. Exemplo: chuveiro + resistência reserva.
+
+1. Abra **Produtos** e toque em **+ Novo combo**.
+2. Preencha nome, código, categoria e preços como em qualquer produto.
+3. Em **Itens do combo**, busque cada produto e ajuste a quantidade. O painel mostra quanto os itens custam separados.
+4. Toque em **Salvar na loja**.
+
+O combo não tem estoque próprio e não aparece na aba **Estoque**: ele fica disponível enquanto houver saldo para montar pelo menos um. Ao fechar a venda, a baixa sai de cada item. Combo não entra em outro combo, e um produto que faz parte de um combo só pode ser apagado depois de sair do combo. Se algum item for pesado, o combo também cobra frete.
+
+### Serviços (instalação)
+
+Na aba **Serviços**, cadastre o que a loja faz, como “Instalação de chuveiro” ou “Instalação hidráulica”, com o preço de cada serviço. No cadastro do produto, marque em **Serviços junto com o produto** quais serviços ele oferece.
+
+Na página do produto, o cliente marca o serviço antes de adicionar ao carrinho. O serviço entra com uma unidade para cada produto, aparece no carrinho e no pedido como uma linha à parte (“Instalação de chuveiro (para Chuveiro X)”) e não mexe no estoque. No painel, ao editar ou lançar um pedido, a busca também encontra os serviços.
+
+### Categorias
+
+Na aba **Categorias**, a loja organiza o menu:
+
+1. Toque em **+ Novo departamento** ou, na linha de um departamento, em **+ Subcategoria**.
+2. Preencha o nome e, para departamento, o nome curto do menu (opcional) e o ícone: escolha um da lista ou envie uma imagem.
+3. Marque **Mostrar no menu principal** se ele deve aparecer no topo.
+4. Salve.
+
+Subcategorias abrem numa lista ao passar sobre o departamento no menu e viram filtros dentro dele. Na página inicial, o acesso rápido mostra os 8 primeiros departamentos que têm produto. Categoria sem produto ativo não aparece no menu nem no acesso rápido. Use **Editar** e **Apagar** na linha de cada categoria.
 
 ### Fotos e visibilidade
 
 Use preferencialmente JPG, PNG ou WebP com até 12 MB. O site ajusta o tamanho da foto enviada e a prepara para o catálogo. Depois de enviar fotos no formulário individual, finalize com **Salvar na loja** para associá-las ao produto.
 
-Em **Enviar fotos** (ou **Adicionar fotos**) dá para selecionar várias de uma vez, até 8 por produto. Em cada foto:
+Em **Enviar fotos** (ou **Adicionar fotos**) dá para selecionar várias de uma vez, até 5 por produto. Em cada foto:
 
 - **Estrela:** define a principal, que aparece na vitrine, no carrinho, na prévia do link e abre primeiro na página do produto.
 - **Setas:** mudam a ordem das fotos.
@@ -272,13 +319,13 @@ Em **Enviar fotos** (ou **Adicionar fotos**) dá para selecionar várias de uma 
 
 Na página do produto, o cliente passa as fotos pelas setas, miniaturas ou arrastando no celular. No computador, passar o mouse mostra uma lupa; tocar ou clicar abre a foto em tela cheia, com zoom.
 
-Use os filtros **Na loja**, **Fora da loja**, **Sem foto** e **Todos** para localizar cadastros. A busca também ajuda por nome, código, marca, categoria e código de barras.
+Use os filtros **Na loja**, **Fora da loja**, **Combos**, **Sem foto** e **Todos** para localizar cadastros. A busca também ajuda por nome, código, marca, categoria e código de barras.
 
 - **Tirar da loja:** esconde o produto da vitrine e mantém o cadastro.
 - **Voltar para a loja:** publica novamente.
-- **Apagar:** aparece para produto fora da loja e remove seu cadastro após confirmação. Pedidos e vendas anteriores continuam com os dados que já tinham.
+- **Apagar:** aparece para produto fora da loja e remove seu cadastro após confirmação. Pedidos e vendas anteriores continuam com os dados que já tinham. Produto que faz parte de um combo só pode ser apagado depois de sair do combo.
 
-Para uma falta temporária, tirar da loja costuma ser a ação adequada. Estoque zerado sozinho não esconde o produto do catálogo.
+Com estoque zerado, o produto continua no catálogo, mas aparece como **Indisponível**, sem preço e sem botão de carrinho. Para não mostrar o produto de jeito nenhum, use **Tirar da loja**.
 
 ### Carrossel do topo da loja (Banners)
 
@@ -308,15 +355,21 @@ O arquivo deve ter até 3.000 linhas de produtos e 5 MB. Se for maior, divida em
 | Colunas mais usadas | Como preencher |
 | --- | --- |
 | `codigo` | Código único; código existente atualiza, novo código cria |
-| `nome`, `marca`, `categoria`, `unidade` | Dados do produto; categoria igual a uma disponível na loja |
+| `nome`, `marca`, `categoria`, `subcategoria`, `unidade` | Dados do produto; categoria e subcategoria iguais às da aba Categorias |
 | `preco_a_vista`, `preco_cartao` | Valores em reais, como `39,90`; cartão é o total |
 | `preco_de`, `preco_custo` | Preço anterior e custo, quando necessários |
-| `estoque`, `estoque_minimo` | Quantidades inteiras; zero é aceito |
+| `parcelas` | Limite de parcelas do produto; vazio = máximo possível |
+| `estoque`, `estoque_minimo` | Quantidades inteiras; zero é aceito. Em combo, deixe vazio: o estoque vem dos itens |
 | `pesado`, `na_loja` | Use `sim` ou `nao` |
 | `resumo`, `descricao`, `selo` | Textos do produto |
 | `especificacoes` | Exemplo: `Material: Aço | Cabo: Madeira` |
 | `codigo_barras`, `peso_kg` | Dados opcionais; peso como `1,5` |
 | `foto` | Caminho de uma imagem já existente no site, usada como principal (`-` apaga todas as fotos); para fotos do computador, use o envio de fotos |
+| `outras_categorias` | Outras categorias, separadas por `|`, como `Hidráulica | Jardim e casa` |
+| `compre_junto` | Códigos dos produtos sugeridos, separados por `|` |
+| `combo` | Itens do combo com a quantidade: `CH01 x1 | RE01 x2`. Os códigos precisam existir e não podem ser outro combo |
+
+Os serviços de cada produto não vão na planilha: marque-os no cadastro do produto. Uma planilha que não traz a coluna mantém os serviços já marcados.
 
 Em novos produtos, informe pelo menos código, nome, categoria e preço à vista válidos. Se a marca ficar vazia, entra como “Sem marca”; se o preço de cartão ficar vazio, usa o preço à vista. Para um cadastro mais completo, preencha todos os dados úteis ao comprador.
 
@@ -345,7 +398,7 @@ Se a conexão cair no meio, parte dos produtos pode já ter sido salva. Reenviar
 ### Enviar fotos em lote
 
 1. Cadastre os produtos primeiro.
-2. Renomeie cada foto com o código exato do produto. Exemplo: produto `FM-1010` → foto `FM-1010.jpg`.
+2. Renomeie cada foto com o código exato do produto. Exemplo: produto `FM1010` → foto `FM1010.jpg`.
 3. Em **Cadastrar por arquivo (.csv)**, toque em **Enviar fotos em lote**.
 4. Selecione até 300 fotos por vez.
 5. Aguarde e confira os avisos de sucesso ou erro.
@@ -354,11 +407,11 @@ O lote substitui a **foto principal** dos códigos encontrados e mantém as outr
 
 ## 10. Controlar o estoque
 
-Abra **Estoque** para ver o saldo de cada produto.
+Abra **Estoque** para ver o saldo de cada produto. Combos não aparecem aqui: o saldo deles vem dos itens. Ao abrir o painel, todo produto sem saldo lançado ganha saldo 0 e fica indisponível na loja até a primeira entrada.
 
 | Situação | Significado |
 | --- | --- |
-| **Sem controle** | Ainda não foi iniciado um saldo para esse produto |
+| **Sem controle** | Ainda não há registro de saldo; some depois que o painel carrega os produtos |
 | **Zerado** | Saldo igual a zero |
 | **Abaixo do mínimo** | Saldo positivo igual ou menor que o mínimo definido |
 | **Em dia** | Há saldo acima do mínimo, ou não foi definido um mínimo de alerta |
@@ -371,13 +424,13 @@ Abra **Estoque** para ver o saldo de cada produto.
 4. Escolha o motivo, como compra de fornecedor, perda ou ajuste de contagem.
 5. Toque em **Registrar**.
 
-A primeira entrada inicia o controle de um produto que estava sem controle. Também é possível iniciar pelo estoque inicial no cadastro ou pelo arquivo de produtos.
+O saldo também pode ser definido pelo estoque inicial no cadastro ou pela coluna `estoque` do arquivo de produtos.
 
 Para definir o alerta, altere o campo **Mínimo** na linha do produto e clique fora dele para salvar. Esse campo fica disponível depois de iniciar o controle. Consulte **Últimas movimentações** para ver até os 40 lançamentos mais recentes. Use **Atualizar** nessa área para buscar o saldo novamente.
 
 **Não dê saída manual de um pedido que você vai fechar no painel.** O fechamento já faz a baixa. Use a saída manual para movimentos que precisam de registro próprio, como perda ou venda que não foi registrada como pedido.
 
-A saída manual maior que o saldo é recusada. Já um pedido fechado pode consumir o saldo disponível e deixá-lo em zero mesmo quando a quantidade pedida era maior. O sistema não bloqueia a venda por falta de estoque; confirme a disponibilidade antes de atender.
+A saída manual maior que o saldo é recusada. No site, o cliente não consegue pedir mais que o saldo. Já o pedido lançado ou editado no painel não é barrado: ao fechar, ele consome o saldo disponível e o deixa em zero mesmo quando a quantidade era maior. Confirme a disponibilidade antes de atender.
 
 ## 11. Definir onde a loja entrega
 
@@ -430,7 +483,7 @@ A aba Entregas ajusta cobertura e prazo. O frete padrão de produto pesado é de
 
 ### Salvar o link padrão
 
-1. Abra **Pagamento**.
+1. Abra **Financeiro** › **Pagamento**.
 2. Cole o link completo da loja, começando por `https://`.
 3. Toque em **Salvar link**.
 4. Use **Abrir o link atual** para conferir.
@@ -442,7 +495,7 @@ Se o campo ficar vazio, o sistema volta a usar o link demonstrativo, que não co
 1. Confirme os itens e o total no cartão.
 2. Gere a cobrança no meio de pagamento usado pela loja, com o valor e as condições corretas.
 3. No cartão do pedido em aberto, toque em **Enviar link**.
-4. Cole o link correto e confira as parcelas.
+4. Gere o link em 1x no cartão, com o valor mostrado, e cole no campo.
 5. Toque em **Enviar no WhatsApp** e conclua o envio no aplicativo.
 6. Confira o recebimento no banco ou no meio de pagamento antes de registrar a venda.
 
@@ -454,7 +507,7 @@ Quando o cliente escolhe **Maquininha**, o pedido indica se a equipe deve levá-
 
 ### Vendas
 
-Abra **Vendas** e escolha **Hoje**, **7 dias**, **30 dias**, **Este mês**, **Mês passado** ou as datas desejadas.
+Abra **Financeiro** › **Vendas** e escolha **Hoje**, **7 dias**, **30 dias**, **Este mês**, **Mês passado** ou as datas desejadas.
 
 Essa área considera pedidos fechados, pela data em que foram fechados. Você encontra valor recebido, quantidade de vendas, unidades, fretes, descontos, gráficos, produtos mais vendidos e formas de pagamento. Também há informações sobre bairros, horários, produtos que saem juntos e produtos sem venda no período.
 
@@ -468,11 +521,13 @@ Essa área considera pedidos fechados, pela data em que foram fechados. Você en
 
 A margem não representa o lucro final da loja: despesas, impostos e taxas de cartão não são descontados automaticamente. Cadastre o custo antes de fechar os pedidos para que ele entre na venda; mudar o custo depois não refaz automaticamente os registros antigos.
 
+Serviços aparecem nos produtos vendidos e na categoria **Serviços**, sem custo cadastrado (contam inteiros na margem). Combo aparece como um produto só, pelo código dele.
+
 Use **CSV** ou **Exportar CSV** para baixar vendas ou produtos vendidos. A tabela de vendas mostra inicialmente até 100 registros, enquanto a exportação leva os dados carregados para o período.
 
 ### Relatórios
 
-Abra **Relatórios**, escolha o período e filtre por situação, entrega/retirada, origem ou busca. Use:
+Abra **Financeiro** › **Relatórios**, escolha o período e filtre por situação, entrega/retirada, origem ou busca. Use:
 
 - **CSV** para baixar a lista filtrada.
 - **Imprimir** para abrir a impressão; se disponível no navegador, escolha **Salvar como PDF**.
@@ -505,7 +560,8 @@ A loja não vê a senha atual nem escolhe a nova senha. O link só pode ser usad
 
 ### Antes de divulgar o catálogo
 
-- Confira os produtos, fotos e preços reais.
+- Confira os produtos, combos, serviços, fotos e preços reais.
+- Dê entrada no estoque de todos os produtos: sem saldo, eles aparecem como indisponíveis.
 - Teste CEPs atendidos e não atendidos e confira os prazos.
 - Confira o WhatsApp da loja e o link de pagamento usado.
 - Faça um pedido de teste e acompanhe até o fechamento.
@@ -543,9 +599,12 @@ Os arquivos CSV ajudam na conferência. A cópia de segurança completa do siste
 | Um pedido não aparece em Minha conta | Confira o login; pedidos feitos como visitante ou lançados pela loja não são vinculados automaticamente |
 | O pedido não aparece na busca do painel | Confira filtros e código; use Relatórios para outros períodos, pois Pedidos mostra os 300 mais recentes |
 | O pedido foi entregue, mas não aparece nas vendas | Confira se foi fechado com **Registrar venda** e se o período usa a data do fechamento |
-| O estoque não baixou | Confira se o pedido foi fechado e se o produto já tinha controle de estoque |
+| O estoque não baixou | Confira se o pedido foi fechado. Serviço nunca baixa estoque; combo baixa nos itens, não no código do combo |
 | O estoque baixou duas vezes | Confira se houve saída manual além do fechamento automático; ajuste após conferir a contagem física |
-| O produto zerou e continua à venda | O saldo não o esconde automaticamente. Use **Tirar da loja** se quiser suspender a oferta |
+| O produto aparece como indisponível | O saldo está em zero. Dê entrada na aba **Estoque**; em combo, confira o saldo de cada item |
+| O combo está indisponível, mas os itens têm saldo | Confira as quantidades do combo: com “2x resistência”, são precisas pelo menos 2 resistências para montar um |
+| Não consigo apagar um produto | Ele faz parte de um combo. Tire do combo primeiro |
+| O cliente não consegue enviar o pedido estando conectado | Ele precisa confirmar o e-mail pelo link recebido; em **Minha conta** dá para pedir outro link |
 | O CEP foi recusado | Confira os números e a área salva em Entregas. Para seguir, ofereça retirada ou atendimento pelo WhatsApp |
 | O link abre uma demonstração de pagamento | Cadastre ou envie um link real do meio de pagamento; a demonstração não cobra |
 | O botão de e-mail do PDF não aparece | O envio por e-mail precisa estar configurado e o pedido precisa ter e-mail |

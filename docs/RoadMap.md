@@ -1,0 +1,5 @@
+- Melhorar Sugestões de compre junto, elas virão de um campo no cadastro de cada produto.
+- Criar uma tela para inserir variações de produtos como Tensão, KG, Litro, Mililitro, Cor. Essa tela deve permitir inclusão de novas tipos de variação, e novas opções em cada variações. Mas crie já um modelo com esses que eu informei.
+- Produtos sem estoque devem aparecer como indisponiveis, e não mostrar o preço, no lugar deve haver um botão 'entre em contato com a loja para verificar disponibilidade'.
+- Não é permitido adicionar uma quantidade de produtos ao carrinho maior do que a quantidade de produtos em estoque.
+- Permitir que possam ser adicionadas mais de uma categoria em cada produto. Para nível de SEO, se preciso, ele usa a primeira categoria, mas deve aparecer em todas cadastradas, possibilidade de fazer upload de icones na categorias.

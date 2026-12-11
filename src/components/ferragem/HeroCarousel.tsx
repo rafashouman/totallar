@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import type { HeroSlide } from "./banner-model";
-import { hasPriceRange, discountPercent, money, productPath } from "./catalog-data";
+import { discountPercent, money, productPath } from "./catalog-data";
 import s from "./ferragem.module.css";
 
 const SLIDE_MS = 5000;
@@ -112,7 +112,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
             <span className={s.dealName}>{product.name}</span>
             <span className={s.dealPrices}>
               {off > 0 && product.listPrice ? <s>{money(product.listPrice)}</s> : null}
-              <strong>{hasPriceRange(product) ? <small>a partir de </small> : null}{money(product.cashPrice)}</strong>
+              <strong>{money(product.cashPrice)}</strong>
             </span>
           </span>
           {off > 0 && <span className={s.dealOff}>-{off}%</span>}

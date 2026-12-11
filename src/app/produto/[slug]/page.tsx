@@ -4,10 +4,11 @@ import { notFound } from "next/navigation";
 import { CreditCard, Info, MessageCircle, Weight } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import {
-  STORE, siteUrl, findCategory, hasPriceRange, installmentLabel, isUnavailable, money, optionPrices, productPath, productPhotos, storeWhatsApp, type Product,
+  STORE, siteUrl, findCategory, installmentLabel, isUnavailable, money, productPath, productPhotos, storeWhatsApp, type Product,
 } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
+import { getServices } from "@/lib/ferragem-services";
 import { DeliveryCheck } from "@/components/ferragem/DeliveryCheck";
 import { AskAvailability } from "@/components/ferragem/ProductCard";
 import { ProductBuy } from "@/components/ferragem/ProductBuy";
@@ -34,7 +35,7 @@ export async function generateStaticParams() {
 /** Sem estoque, o preço não aparece em lugar nenhum: nem na página, nem na prévia do link. */
 function priceLine(product: Product) {
   if (isUnavailable(product)) return "Indisponível no momento: consulte a loja.";
-  return `${hasPriceRange(product) ? "A partir de " : ""}${money(product.cashPrice)} à vista no Pix ou ${installmentLabel(product)}.`;
+  return `${money(product.cashPrice)} à vista no Pix ou ${installmentLabel(product)}.`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -68,7 +69,13 @@ export default async function ProductPage({ params }: Props) {
   const unavailable = isUnavailable(product);
   const together = goesWith(product, catalog);
   const similar = similarTo(product, catalog, categories, together);
-  const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})${unavailable ? "" : `\n${hasPriceRange(product) ? "a partir de " : ""}${money(product.cashPrice)} à vista`}\n${SITE}${path}`;
+  const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})${unavailable ? "" : `\n${money(product.cashPrice)} à vista`}\n${SITE}${path}`;
+  // Serviços que a loja oferece com este produto, na ordem do cadastro dele.
+  const offered = await getServices();
+  const services = (product.services ?? []).flatMap((slug) => offered.find((service) => service.slug === slug) ?? []);
+  // Combo: os itens, com link para a página de cada um (item fora da loja aparece sem link).
+  const parts = (product.combo ?? []).map((part) => ({ ...part, product: catalog.find((item) => item.sku === part.sku) }));
+  const separate = parts.every((part) => part.product) ? parts.reduce((sum, part) => sum + part.product!.cashPrice * part.qty, 0) : 0;
 
   return (
     <>
@@ -85,16 +92,7 @@ export default async function ProductPage({ params }: Props) {
           url: `${SITE}${path}`,
           // Sem estoque, não publica preço (a página também não mostra).
           ...(unavailable ? {} : {
-            offers: hasPriceRange(product) ? {
-              "@type": "AggregateOffer",
-              lowPrice: (Math.min(...optionPrices(product).map((price) => price.cashPrice)) / 100).toFixed(2),
-              highPrice: (Math.max(...optionPrices(product).map((price) => price.cashPrice)) / 100).toFixed(2),
-              offerCount: optionPrices(product).length,
-              priceCurrency: "BRL",
-              availability: "https://schema.org/InStock",
-              url: `${SITE}${path}`,
-              seller: { "@type": "Organization", name: STORE.name },
-            } : {
+            offers: {
               "@type": "Offer",
               price: (product.cashPrice / 100).toFixed(2),
               priceCurrency: "BRL",
@@ -137,6 +135,22 @@ export default async function ProductPage({ params }: Props) {
             <h1 className={s.productTitle}>{product.name}</h1>
             {product.summary && <p className={s.productSummary}>{product.summary}</p>}
 
+            {parts.length > 0 && (
+              <section className={s.comboList} aria-labelledby="itens-combo">
+                <h2 id="itens-combo">Este combo inclui</h2>
+                <ul>
+                  {parts.map((part) => (
+                    <li key={part.sku}>
+                      {part.qty}x {part.product ? <Link href={productPath(part.product)}>{part.product.name}</Link> : `produto cód. ${part.sku}`}
+                    </li>
+                  ))}
+                </ul>
+                {!unavailable && separate > product.cashPrice && (
+                  <p>Separados, sairiam por {money(separate)} à vista. No combo você economiza {money(separate - product.cashPrice)}.</p>
+                )}
+              </section>
+            )}
+
             {unavailable ? (
               <>
                 <div className={s.unavailableBox}>
@@ -147,8 +161,8 @@ export default async function ProductPage({ params }: Props) {
               </>
             ) : (
               <>
-                <ProductBuy key={product.slug} product={product}>
-                  <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado pelo link de pagamento que a loja envia, ou na maquininha, na entrega ou na loja.</span></p>
+                <ProductBuy key={product.slug} product={product} services={services}>
+                  <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado na maquininha, na entrega ou na loja. Pelo link de pagamento que a loja envia, só em 1x no cartão.</span></p>
                   {product.heavy && (
                     <p className={s.heavyNote}>
                       <Weight size={18} aria-hidden="true" />
@@ -171,9 +185,6 @@ export default async function ProductPage({ params }: Props) {
                 <div><dt>Marca</dt><dd>{product.brand}</dd></div>
                 {product.specs.map(([label, value]) => (
                   <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
-                ))}
-                {(product.variations ?? []).filter((variation) => variation.options.length > 0).map((variation) => (
-                  <div key={`variacao-${variation.name}`}><dt>{variation.name}</dt><dd>{variation.options.join(", ")}</dd></div>
                 ))}
                 {product.weight && !product.specs.some(([label]) => label.toLowerCase() === "peso") && (
                   <div><dt>Peso</dt><dd>{weightInput(product.weight)} kg</dd></div>

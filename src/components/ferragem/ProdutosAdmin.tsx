@@ -4,35 +4,37 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { listFerragemStock } from "@/app/actions/ferragemPainel";
 import { deleteFerragemProduct, saveFerragemProduct, setFerragemProductActive } from "@/app/actions/ferragemProdutos";
 import g from "@/components/gestao/gestao.module.css";
-import { STORE, categoryNames, directPlaces, discountPercent, hasPriceRange, installmentText, installmentsFor, money, productPath, type Category } from "./catalog-data";
+import { STORE, categoryNames, directPlaces, discountPercent, installmentText, installmentsFor, isCombo, money, productPath, type Category } from "./catalog-data";
 import { download, normalize } from "./panel-utils";
 import { PhotoManager } from "./PhotoManager";
-import { CategoriesField, TogetherPicker, VariationsPicker } from "./ProductPickers";
+import { CategoriesField, ComboPicker, ServicesPicker, TogetherPicker } from "./ProductPickers";
 import { ProductImport } from "./ProductImport";
 import { exportCsv } from "./product-csv";
 import { LIMITS, fromInput, parseMoney, slugify, toInput, type AdminProduct, type FieldErrors, type ProductInput } from "./product-form";
-import type { VariationType } from "./variation-form";
+import type { AdminService } from "./service-form";
 
 const PAGE = 60;
 
 const FILTERS = [
   { id: "ativos", label: "Na loja" },
   { id: "inativos", label: "Fora da loja" },
+  { id: "combos", label: "Combos" },
   { id: "sem-foto", label: "Sem foto" },
   { id: "todos", label: "Todos" },
 ] as const;
 
-type Editing = { mode: "novo" | "editar"; input: ProductInput; errors: FieldErrors };
+/** `combo`: o formulário pede os itens do combo e não pede estoque (vem dos itens). */
+type Editing = { mode: "novo" | "editar"; combo: boolean; input: ProductInput; errors: FieldErrors };
 
 /** Cadastro de produtos pelo lojista: lista, busca, criar, editar, duplicar e tirar da loja. */
-export function ProdutosAdmin({ products, categories: loadedCategories, variations, reload, onExpired, onCategories, onVariations }: {
+export function ProdutosAdmin({ products, categories: loadedCategories, services, reload, onExpired, onCategories, onServices }: {
   products: readonly AdminProduct[] | null;
   categories: readonly Category[] | null;
-  variations: readonly VariationType[] | null;
+  services: readonly AdminService[] | null;
   /** Leva para a aba de categorias. */
   onCategories: () => void;
-  /** Leva para a aba de variações. */
-  onVariations: () => void;
+  /** Leva para a aba de serviços. */
+  onServices: () => void;
   reload: () => Promise<void>;
   onExpired: () => void;
 }) {
@@ -55,16 +57,18 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
   const shown = list.filter((product) => {
     if (filter === "ativos" && !product.active) return false;
     if (filter === "inativos" && product.active) return false;
+    if (filter === "combos" && !isCombo(product)) return false;
     if (filter === "sem-foto" && product.image) return false;
     const haystack = normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""} ${directPlaces(product).map((slug) => categoryName.get(slug) ?? "").join(" ")}`);
     return terms.every((term) => haystack.includes(term));
   });
 
-  function startNew(base?: AdminProduct) {
+  function startNew(base?: AdminProduct, combo = base ? isCombo(base) : false) {
     const input = toInput(base);
     if (base) { input.name = `${base.name} (cópia)`; input.slug = ""; input.sku = ""; input.together = input.together.filter((slug) => slug !== base.slug); }
+    if (!base && combo) input.unit = "combo";
     formId.current += 1;
-    setEditing({ mode: "novo", input, errors: {} });
+    setEditing({ mode: "novo", combo, input, errors: {} });
     setStock({ qty: "", min: "" });
     setImporting(false);
     setNotice("");
@@ -78,9 +82,10 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
-    const input = { ...editing.input, slug: editing.input.slug || slugify(editing.input.name) };
+    const input = { ...editing.input, slug: editing.input.slug || slugify(editing.input.name), combo: editing.combo ? editing.input.combo : [] };
     const check = fromInput(input, categories);
-    if (!check.product) { setEditing({ ...editing, input, errors: check.errors }); return; }
+    if (editing.combo && !input.combo.length) check.errors.combo = "Escolha os produtos do combo.";
+    if (!check.product || check.errors.combo) { setEditing({ ...editing, input, errors: check.errors }); return; }
     setBusy("form");
     try {
       const result = await saveFerragemProduct(input, editing.mode === "novo", stock);
@@ -144,7 +149,9 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
     try {
       const result = await deleteFerragemProduct(product.slug);
       if (result === "expirou") { onExpired(); return; }
-      setNotice(result === "ok" ? `${product.name} foi apagado.` : "Esse produto não existe mais.");
+      setNotice(typeof result === "object"
+        ? `${product.name} faz parte do combo ${result.combo}. Tire ele do combo antes de apagar.`
+        : result === "ok" ? `${product.name} foi apagado.` : "Esse produto não existe mais.");
       await reload();
     } catch {
       setNotice("Não foi possível apagar. Tente de novo.");
@@ -191,6 +198,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
         </div>
         <div className={g.formActions}>
           <button type="button" className={g.ghost} aria-expanded={importing} disabled={!products} onClick={() => { setImporting(!importing); formId.current += 1; setEditing(null); }}>Cadastrar por arquivo (.csv)</button>
+          <button type="button" className={g.ghost} onClick={() => startNew(undefined, true)}>+ Novo combo</button>
           <button type="button" className={g.primary} onClick={() => startNew()}>+ Novo produto</button>
         </div>
       </div>
@@ -206,7 +214,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
 
       {editing && (
         <form className={g.productForm} onSubmit={save} noValidate>
-          <h3>{editing.mode === "novo" ? "Novo produto" : `Editar · ${editing.input.name}`}</h3>
+          <h3>{editing.mode === "novo" ? (editing.combo ? "Novo combo" : "Novo produto") : `Editar${editing.combo ? " combo" : ""} · ${editing.input.name}`}</h3>
           <div className={g.formGrid}>
             <label className={g.wide}>Nome<input value={editing.input.name} maxLength={LIMITS.name} required onChange={(e) => update("name", e.target.value)} />{err("name")}</label>
             <label>Código (SKU)<input value={editing.input.sku} maxLength={LIMITS.sku} disabled={editing.mode === "editar"} onChange={(e) => update("sku", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder="FM1010" />{err("sku")}</label>
@@ -227,18 +235,15 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
               />
             </div>
             <label>Unidade<input value={editing.input.unit} maxLength={LIMITS.unit} onChange={(e) => update("unit", e.target.value)} placeholder="unidade, kit, rolo, saco" /></label>
-            {editing.input.priceBy ? (
-              <p className={g.wide}>
-                <small>O preço vem das opções de <b>{editing.input.priceBy}</b>, em Variações, mais abaixo. Na loja aparece &quot;a partir de&quot; com o menor preço.</small>
-              </p>
-            ) : (
-              <>
-                <label>Preço &quot;de&quot; (opcional)<input inputMode="decimal" value={editing.input.listPrice} onChange={(e) => update("listPrice", e.target.value)} placeholder="59,90" />{err("listPrice")}</label>
-                <label>À vista (Pix)<input inputMode="decimal" value={editing.input.cashPrice} onChange={(e) => update("cashPrice", e.target.value)} placeholder="44,90" />{err("cashPrice")}</label>
-                <label>Total no cartão<input inputMode="decimal" value={editing.input.cardPrice} onChange={(e) => update("cardPrice", e.target.value)} placeholder="47,90" />{err("cardPrice")}</label>
-              </>
+            {editing.combo && (
+              <div className={g.wide}>
+                <ComboPicker products={list} self={editing.input.sku} value={editing.input.combo} onChange={(value) => update("combo", value)} error={err("combo")} />
+              </div>
             )}
-            <InstallmentsSelect cardPrice={editing.input.priceBy ? highestCard(editing.input) : editing.input.cardPrice} value={editing.input.installments} onChange={(value) => update("installments", value)} error={err("installments")} />
+            <label>Preço &quot;de&quot; (opcional)<input inputMode="decimal" value={editing.input.listPrice} onChange={(e) => update("listPrice", e.target.value)} placeholder="59,90" />{err("listPrice")}</label>
+            <label>À vista (Pix)<input inputMode="decimal" value={editing.input.cashPrice} onChange={(e) => update("cashPrice", e.target.value)} placeholder="44,90" />{err("cashPrice")}</label>
+            <label>Total no cartão<input inputMode="decimal" value={editing.input.cardPrice} onChange={(e) => update("cardPrice", e.target.value)} placeholder="47,90" />{err("cardPrice")}</label>
+            <InstallmentsSelect cardPrice={editing.input.cardPrice} value={editing.input.installments} onChange={(value) => update("installments", value)} error={err("installments")} />
             <label>Selo (opcional)<input value={editing.input.badge} maxLength={LIMITS.badge} onChange={(e) => update("badge", e.target.value)} placeholder="Oferta, Mais procurado" /></label>
             <div className={g.wide}>
               <PhotoManager input={editing.input} uploading={uploading} onUpload={upload} onChange={setPhotos} />
@@ -247,10 +252,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
             <label>Custo (só a loja vê)<input inputMode="decimal" value={editing.input.costPrice} onChange={(e) => update("costPrice", e.target.value)} placeholder="22,00" /><small>Usado na margem do painel de vendas.</small>{err("costPrice")}</label>
             <label>Peso em kg (opcional)<input inputMode="decimal" value={editing.input.weight} onChange={(e) => update("weight", e.target.value)} placeholder="1,5" />{err("weight")}</label>
             <label>Código de barras (opcional)<input inputMode="numeric" maxLength={14} value={editing.input.barcode} onChange={(e) => update("barcode", e.target.value)} />{err("barcode")}</label>
-            {editing.mode === "novo" && editing.input.stockBy && (
-              <p className={g.sub}>Estoque por {editing.input.stockBy.toLowerCase()}: depois de salvar, dê entrada de cada opção na aba Estoque.</p>
-            )}
-            {editing.mode === "novo" && !editing.input.stockBy && (
+            {editing.mode === "novo" && !editing.combo && (
               <>
                 <label>Estoque inicial<input inputMode="numeric" maxLength={5} value={stock.qty} placeholder="0" onChange={(e) => setStock({ ...stock, qty: e.target.value.replace(/\D/g, "") })} /><small>Vazio ou 0: o produto aparece como indisponível até a entrada no Estoque.</small></label>
                 <label>Estoque mínimo (opcional)<input inputMode="numeric" maxLength={5} value={stock.min} onChange={(e) => setStock({ ...stock, min: e.target.value.replace(/\D/g, "") })} /></label>
@@ -261,27 +263,13 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
             <label className={g.wide}>Especificações (uma por linha, &quot;Nome: valor&quot;)<textarea rows={4} value={editing.input.specs} onChange={(e) => update("specs", e.target.value)} placeholder={"Peso: 23 g\nCura: 10 min"} />{err("specs")}</label>
             <label className={g.check}><input type="checkbox" checked={editing.input.heavy} onChange={(e) => update("heavy", e.target.checked)} />Produto pesado ou volumoso (cobra o frete da entrega)</label>
             <div className={g.wide}>
-              <VariationsPicker
-                types={variations ?? []}
-                value={editing.input.variations}
-                onChange={(value) => update("variations", value)}
-                onManage={onVariations}
-                error={err("variations")}
-                pricing={{ priceBy: editing.input.priceBy, optionPrices: editing.input.optionPrices }}
-                onPricing={(value) => setEditing((current) => current && { ...current, input: { ...current.input, ...value }, errors: { ...current.errors, optionPrices: undefined, cashPrice: undefined, cardPrice: undefined, listPrice: undefined } })}
-                basePrice={{ cash: editing.input.cashPrice, card: editing.input.cardPrice, list: editing.input.listPrice }}
-                priceError={err("optionPrices")}
-                stockBy={editing.input.stockBy}
-                onStockBy={(value) => update("stockBy", value)}
-                stockError={err("stockBy")}
-                isNew={editing.mode === "novo"}
-              />
+              <ServicesPicker services={services ?? []} value={editing.input.services} onChange={(value) => update("services", value)} onManage={onServices} error={err("services")} />
             </div>
             <div className={g.wide}>
               <TogetherPicker products={list} self={editing.input.slug || slugify(editing.input.name)} value={editing.input.together} onChange={(value) => update("together", value)} error={err("together")} />
             </div>
           </div>
-          {preview && <p className={g.sub}>Na loja: {hasPriceRange(preview) ? "a partir de " : ""}<b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice, preview.installments)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
+          {preview && <p className={g.sub}>Na loja: <b>{money(preview.cashPrice)}</b> à vista ou {installmentText(preview.cardPrice, preview.installments)}{discountPercent(preview) > 0 && ` · ${discountPercent(preview)}% off`}.</p>}
           <div className={g.formActions}>
             <button type="submit" className={g.primary} disabled={busy === "form" || Boolean(uploading)}>{busy === "form" ? "Salvando…" : "Salvar na loja"}</button>
             <button type="button" className={g.ghost} onClick={() => { formId.current += 1; setEditing(null); }}>Cancelar</button>
@@ -310,12 +298,12 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
               {shown.length === 0 && <tr><td colSpan={5} className={g.empty}>Nenhum produto com esse filtro.</td></tr>}
               {shown.slice(0, limit).map((product) => (
                 <tr key={product.slug} data-state={product.active ? "ok" : "sem-controle"}>
-                  <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category) ?? "Sem departamento"}{product.subcategory ? ` › ${categoryName.get(product.subcategory) ?? ""}` : ""}{product.moreCategories?.length ? ` (+${product.moreCategories.length})` : ""} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}{product.variations?.length ? ` · ${product.variations.map((variation) => variation.name).join(", ")}` : ""}</small></th>
-                  <td className={g.num}>{hasPriceRange(product) ? <small>a partir de</small> : null}{money(product.cashPrice)}{product.listPrice ? <small className={g.strike}>{money(product.listPrice)}</small> : null}</td>
+                  <th scope="row"><b>{product.name}</b><small>{categoryName.get(product.category) ?? "Sem departamento"}{product.subcategory ? ` › ${categoryName.get(product.subcategory) ?? ""}` : ""}{product.moreCategories?.length ? ` (+${product.moreCategories.length})` : ""} · {product.sku}{product.badge ? ` · ${product.badge}` : ""}{isCombo(product) ? ` · Combo de ${product.combo!.length} ${product.combo!.length === 1 ? "item" : "itens"}` : ""}</small></th>
+                  <td className={g.num}>{money(product.cashPrice)}{product.listPrice ? <small className={g.strike}>{money(product.listPrice)}</small> : null}</td>
                   <td>{installmentText(product.cardPrice, product.installments)}</td>
                   <td><span className={g.badge} data-state={product.active ? "ok" : "sem-controle"}>{product.active ? "Na loja" : "Fora da loja"}</span></td>
                   <td className={g.actions}>
-                    <button type="button" onClick={() => { formId.current += 1; setEditing({ mode: "editar", input: toInput(product), errors: {} }); setImporting(false); setNotice(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Editar</button>
+                    <button type="button" onClick={() => { formId.current += 1; setEditing({ mode: "editar", combo: isCombo(product), input: toInput(product), errors: {} }); setImporting(false); setNotice(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Editar</button>
                     <button type="button" onClick={() => startNew(product)}>Duplicar</button>
                     <button type="button" disabled={busy === product.slug} onClick={() => toggle(product)}>{product.active ? "Tirar da loja" : "Voltar para a loja"}</button>
                     {!product.active && <button type="button" disabled={busy === product.slug} onClick={() => remove(product)}>Apagar</button>}
@@ -330,12 +318,6 @@ export function ProdutosAdmin({ products, categories: loadedCategories, variatio
       {shown.length > limit && <p><button type="button" className={g.ghost} onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({shown.length - limit})</button></p>}
     </section>
   );
-}
-
-/** Maior preço no cartão entre as opções: o limite de parcelas vale para todas. */
-function highestCard(input: ProductInput) {
-  const values = Object.values(input.optionPrices).map((price) => parseMoney(price.card)).filter((value): value is number => typeof value === "number");
-  return values.length ? (Math.max(...values) / 100).toFixed(2).replace(".", ",") : "";
 }
 
 /**

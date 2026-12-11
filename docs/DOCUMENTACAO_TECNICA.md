@@ -113,6 +113,7 @@ Os segmentos entre colchetes são variáveis. `STORE.basePath` está vazio, port
 | `/recuperar-senha` | Página | Solicitar recuperação por e-mail ou atendimento da loja |
 | `/redefinir-senha#token=...` | Página | Consumir token de recuperação |
 | `/privacidade` | Página | Texto de privacidade e orientação sobre os dados |
+| `/sobre` | Página | "Sobre a Total Lar" (texto de `docs/sobre-a-total-lar.md`); link no rodapé, no e-mail do pedido e no de confirmação do cadastro |
 | `/painel` | Página | Interface de login e administração; ações exigem sessão administrativa |
 | `/painel/foto` | POST | Upload de imagem; sessão administrativa obrigatória |
 | `/painel/pedido/[id]/pdf` | GET | PDF administrativo; `?baixar=1` força download |
@@ -177,12 +178,13 @@ O projeto usa `@tailwindcss/turbopack` como loader de `globals.css` tanto na con
 
 | Coleção | Identificação e conteúdo |
 | --- | --- |
-| `ferragem_produtos` | `_id` = slug; SKU, preços, categoria, textos, imagem, custo, ativo e posição |
+| `ferragem_produtos` | `_id` = slug; SKU, preços, categoria, textos, imagem, custo, ativo e posição; `combo` (itens por SKU e quantidade) e `services` (slugs) opcionais |
+| `ferragem_servicos` | `_id` = slug; nome, preço único em centavos, resumo, ativo e posição |
 | `ferragem_fotos` | `_id` aleatório; imagem WebP como `Binary` e data de criação |
 | `ferragem_pedidos` | `_id` ObjectId; `requestId`, código, itens, cliente, endereço, situação, histórico e vencimento |
 | `ferragem_vendas` | `_id` igual ao do pedido; cópia comercial, valor recebido, itens, custos e estado ativa/estornada |
 | `ferragem_estoque` | `_id` = SKU; quantidade, mínimo e atualização |
-| `ferragem_estoque_mov` | SKU, variação, motivo e data |
+| `ferragem_estoque_mov` | SKU, quantidade, motivo e data |
 | `ferragem_clientes` | E-mail, perfil, endereço, credenciais derivadas, consentimento e recuperação |
 | `ferragem_sessoes` | Resumo do token, cliente, versão de autenticação e expiração |
 | `ferragem_config` | `_id` `entrega`, `pagamento` ou `banners`, valor e atualização |
@@ -321,7 +323,7 @@ A validação de pedido manual é diferente da vitrine: exige nome, itens e valo
 
 - Preço “de” apenas demonstra desconto; `cashPrice` e `cardPrice` determinam os totais.
 - Total = subtotal de itens menos desconto, limitado a zero, mais frete. O desconto do painel não pode superar o subtotal à vista.
-- Parcelamento: máximo de 10 vezes e parcela mínima de R$ 30,00, definidos em `STORE`. Quantidade máxima é `max(1, min(10, floor(totalCartao / 3000)))`. Cada produto pode ter um limite menor (`installments`, campo "Parcelas no cartão" no painel e coluna `parcelas` no CSV); vazio = máximo possível. A conta vira `max(1, min(10, limite, floor(totalCartao / 3000)))`. No carrinho vale o menor limite entre os itens. A página do produto mostra a tabela de 1x até esse máximo.
+- Parcelamento: máximo de 10 vezes e parcela mínima de R$ 30,00, definidos em `STORE`. Quantidade máxima é `max(1, min(10, floor(totalCartao / 3000)))`. Cada produto pode ter um limite menor (`installments`, campo "Parcelas no cartão" no painel e coluna `parcelas` no CSV); vazio = máximo possível. A conta vira `max(1, min(10, limite, floor(totalCartao / 3000)))`. No carrinho vale o menor limite entre os itens. A página do produto mostra a tabela de 1x até esse máximo. O parcelamento vale só para a maquininha: `readPlan` grava o link de pagamento sempre com `installments: 1` (`installmentsAllowed`), inclusive ao ler pedidos antigos.
 - Preferências no carrinho: `avista`, `link` ou `maquininha`. No fechamento, métodos efetivos: Pix, dinheiro, débito, crédito ou outro.
 - Somente crédito sugere o total de cartão no fechamento; demais métodos sugerem o total à vista. A loja pode informar outro valor recebido.
 - O link padrão é salvo em `ferragem_config`, documento `pagamento`. Campo vazio volta para `/pagamento-demonstracao`.
@@ -329,7 +331,9 @@ A validação de pedido manual é diferente da vitrine: exige nome, itens e valo
 
 ### Venda e estoque
 
-Ao fechar o pedido, grava-se pagamento e `closedAt`; uma venda com o mesmo `_id` é inserida ou atualizada em `ferragem_vendas`. O estoque é ajustado por SKU apenas para itens com controle já iniciado. Flags `stockApplied` e `saleSynced` procuram evitar repetição.
+Ao fechar o pedido, grava-se pagamento e `closedAt`; uma venda com o mesmo `_id` é inserida ou atualizada em `ferragem_vendas`. O estoque é ajustado por SKU apenas para itens com controle já iniciado. Item de combo guarda `parts` (SKU e quantidade por combo) e a baixa sai de cada item; item com `service: true` não mexe no estoque e entra nas vendas com a categoria `servicos`. O saldo de um combo na loja é calculado na leitura (`comboStock`): quantos combos dá para montar com o saldo dos itens. Ao enviar o pedido, o servidor soma combos e itens avulsos que dividem o mesmo SKU.
+
+As variações de produto foram removidas. `unwindVariations` roda uma vez (marca `variacoes-removidas` em `ferragem_config`): leva o saldo das chaves `SKU.opção` de volta ao SKU e tira o campo `variations` dos produtos. A coleção antiga `ferragem_variacoes` deixou de ser lida. Flags `stockApplied` e `saleSynced` procuram evitar repetição.
 
 Reabrir ou mudar um pedido fechado para outra situação limpa pagamento e fechamento, marca a venda como estornada e devolve o estoque controlado. Estorno no sistema não executa devolução de dinheiro no banco ou no provedor de pagamento.
 

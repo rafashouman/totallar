@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronDown, MessageCircle } from "lucide-react";
-import { STORE, availabilityMessage, discountPercent, hasPriceRange, installmentLabel, installmentsFor, isUnavailable, money, productPath, siteUrl, storeWhatsApp, type Product } from "./catalog-data";
+import { STORE, availabilityMessage, discountPercent, installmentLabel, installmentsFor, isCombo, isUnavailable, money, productPath, siteUrl, storeWhatsApp, type Product } from "./catalog-data";
 import { QuickAdd } from "./AddToCart";
 import { ProductArt } from "./ProductArt";
 import s from "./ferragem.module.css";
@@ -16,8 +16,8 @@ export function ProductCard({ product, headingLevel = 3 }: { product: Product; h
         <ProductArt product={product} />
         {unavailable ? (
           <span className={s.cardBadge} data-tone="muted">Indisponível</span>
-        ) : (product.badge || off > 0) && (
-          <span className={s.cardBadge}>{off > 0 ? `${off}% off no Pix` : product.badge}</span>
+        ) : (product.badge || off > 0 || isCombo(product)) && (
+          <span className={s.cardBadge}>{off > 0 ? `${off}% off no Pix` : product.badge || "Combo"}</span>
         )}
       </div>
       <div className={s.cardBody}>
@@ -57,8 +57,8 @@ export function AskAvailability({ product, compact = false }: { product: Product
   );
 }
 
-/** Preços do produto. `from`: o preço muda conforme a opção e este é o menor ("a partir de"). */
-export function PriceBlock({ product, compact = false, from = hasPriceRange(product) }: { product: Product; compact?: boolean; from?: boolean }) {
+/** Preços do produto. */
+export function PriceBlock({ product, compact = false }: { product: Product; compact?: boolean }) {
   return (
     <dl className={compact ? s.pricesCompact : s.prices}>
       {product.listPrice ? (
@@ -68,7 +68,7 @@ export function PriceBlock({ product, compact = false, from = hasPriceRange(prod
         </div>
       ) : null}
       <div className={s.priceCash}>
-        <dt>{from ? "A partir de, à vista no Pix" : "À vista no Pix"}</dt>
+        <dt>À vista no Pix</dt>
         <dd>{money(product.cashPrice)}</dd>
       </div>
       <div className={s.priceCard}>

@@ -70,7 +70,7 @@ export function PagamentoTab({ onChange, onExpired }: { onChange: (link: string)
       <div className={p.payCard}>
         <h2><CreditCard size={20} aria-hidden="true" />Como funciona</h2>
         <ol>
-          <li>No carrinho, o cliente escolhe à vista, link de pagamento ou maquininha, com as parcelas (até {STORE.maxInstallments}x).</li>
+          <li>No carrinho, o cliente escolhe à vista, link de pagamento (sempre 1x no cartão) ou maquininha (parcelada até {STORE.maxInstallments}x).</li>
           <li>Link: confirme o pedido, toque em <strong>Enviar link</strong> no cartão do pedido. Se o seu meio de pagamento gera um link por venda, cole ali.</li>
           <li>Maquininha: o pedido avisa para levar na entrega ou passar no balcão.</li>
           <li>Recebeu? Feche o pedido para virar venda. O site não confirma pagamento sozinho.</li>

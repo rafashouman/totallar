@@ -271,10 +271,10 @@ export function StoreFooter() {
         </div>
         <div>
           <p className={s.footerNote}>
-            Monte o carrinho e envie o pedido pelo WhatsApp: a loja confirma preço, estoque e entrega.
+            Escolha seus produtos, monte seu carrinho e clique em “Fazer Pedido”. <br></br>Nossa equipe cuidará do restante pelo WhatsApp. Boas compras!
           </p>
           <p className={s.footerNote}>
-            <Link href="/conta" prefetch={false}>Minha conta</Link> · <Link href="/privacidade">Privacidade</Link> ·{" "}
+            <Link href="/sobre">Sobre a Total Lar</Link> · <Link href="/conta" prefetch={false}>Minha conta</Link> · <Link href="/privacidade">Privacidade</Link> ·{" "}
             <Link href={painelPath} prefetch={false}>Área da loja</Link>
           </p>
         </div>

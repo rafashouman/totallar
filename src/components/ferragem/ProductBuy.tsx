@@ -1,25 +1,16 @@
-"use client";
-
-import { useState, type ReactNode } from "react";
-import { hasPriceRange, pricedVariation, withVariantPrice, type Product } from "./catalog-data";
-import { AddToCart, initialPicks } from "./AddToCart";
+import type { ReactNode } from "react";
+import type { Product, Service } from "./catalog-data";
+import { AddToCart } from "./AddToCart";
 import { InstallmentsTable, PriceBlock } from "./ProductCard";
 
-/**
- * Preço, parcelas e compra da página do produto. Quando o preço muda conforme a opção, mostra "a partir de"
- * até o cliente escolher; depois, o preço da opção escolhida.
- */
-export function ProductBuy({ product, children }: { product: Product; children?: ReactNode }) {
-  const [picks, setPicks] = useState<string[]>(() => initialPicks(product));
-  const priced = pricedVariation(product);
-  const chosen = !priced || Boolean(picks[priced.index]);
-  const shown = withVariantPrice(product, picks);
+/** Preço, parcelas e compra da página do produto, com os serviços que a loja oferece junto. */
+export function ProductBuy({ product, services, children }: { product: Product; services?: readonly Service[]; children?: ReactNode }) {
   return (
     <>
-      <PriceBlock product={shown} from={!chosen && hasPriceRange(product)} />
-      <InstallmentsTable product={shown} />
+      <PriceBlock product={product} />
+      <InstallmentsTable product={product} />
       {children}
-      <AddToCart product={product} picks={picks} onPicks={setPicks} />
+      <AddToCart product={product} services={services} />
     </>
   );
 }

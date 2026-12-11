@@ -5,12 +5,13 @@ import { Plus, Search, Trash2 } from "lucide-react";
 import { saveFerragemOrder } from "@/app/actions/ferragemPainel";
 import type { AccountAddress } from "./account-hint";
 import { AddressFields } from "./AddressFields";
-import { CASH_PLAN, MAX_QTY, installmentsFor, machinePlace, money, readPlan, splitText, stockKeyOf, stockVariation, variationsOf, withVariantPrice, type PayChoice } from "./catalog-data";
+import { CASH_PLAN, MAX_QTY, installmentsAllowed, installmentsFor, machinePlace, money, readPlan, serviceSku, splitText, type PayChoice } from "./catalog-data";
 import { Dialogo } from "./Dialogo";
 import { parseDraft, suggestedFreight, totalsOf, type OrderItem, type PanelOrder } from "./order-model";
 import { NOTE_PANEL_MAX, type OrderMode } from "./order-status";
 import { normalize } from "./panel-utils";
 import { moneyInput, parseMoney, type AdminProduct } from "./product-form";
+import type { AdminService } from "./service-form";
 import s from "./ferragem.module.css";
 import p from "./painel.module.css";
 
@@ -21,27 +22,28 @@ let nextKey = 1;
 
 const toLine = (item: OrderItem): Line => ({
   key: nextKey++,
-  item: { slug: item.slug, sku: item.sku, name: item.name, heavy: item.heavy, ...(item.stockKey ? { stockKey: item.stockKey } : {}) },
+  item: {
+    slug: item.slug, sku: item.sku, name: item.name, heavy: item.heavy,
+    ...(item.parts?.length ? { parts: item.parts } : {}), ...(item.service ? { service: true as const } : {}),
+  },
   qty: String(item.qty), cash: moneyInput(item.cashPrice) || "0", card: moneyInput(item.cardPrice) || "0",
 });
-type Found = { product: AdminProduct; item: Omit<OrderItem, "slug" | "qty" | "heavy"> };
 
-/** O produto como opção da busca; com estoque por opção, uma entrada por opção, com o preço dela. */
-function choicesOf(product: AdminProduct): Found[] {
-  const split = stockVariation(product);
-  if (!split) return [{ product, item: { sku: product.sku, name: product.name, cashPrice: product.cashPrice, cardPrice: product.cardPrice } }];
-  return split.variation.options.map((option) => {
-    const picks = variationsOf(product).map((_, index) => (index === split.index ? option : ""));
-    const priced = withVariantPrice(product, picks);
-    return {
-      product,
-      item: {
-        sku: product.sku, name: `${product.name} (${split.variation.name}: ${option})`.slice(0, 120),
-        cashPrice: priced.cashPrice, cardPrice: priced.cardPrice, stockKey: stockKeyOf(product.sku, option),
-      },
-    };
-  });
-}
+/** Uma opção da busca: produto (o combo leva os itens dele, para a baixa no estoque) ou serviço. */
+type Found = { key: string; sub: string; active: boolean; item: Omit<OrderItem, "qty"> };
+
+const productChoice = (product: AdminProduct): Found => ({
+  key: product.sku, sub: `${product.sku}${product.combo?.length ? " · combo" : ""}`, active: product.active,
+  item: {
+    slug: product.slug, sku: product.sku, name: product.name, cashPrice: product.cashPrice, cardPrice: product.cardPrice, heavy: Boolean(product.heavy),
+    ...(product.combo?.length ? { parts: product.combo } : {}),
+  },
+});
+
+const serviceChoice = (service: AdminService): Found => ({
+  key: serviceSku(service.slug), sub: "serviço", active: service.active,
+  item: { slug: service.slug, sku: serviceSku(service.slug), name: service.name, cashPrice: service.price, cardPrice: service.price, heavy: false, service: true },
+});
 
 /** Texto do campo em centavos; vazio vale zero e texto inválido vira NaN (a validação recusa). */
 const cents = (text: string) => {
@@ -50,9 +52,10 @@ const cents = (text: string) => {
 };
 
 /** Edição completa de um pedido ou lançamento de um novo (balcão e WhatsApp). */
-export function OrderEditor({ order, products, onClose, onSaved, onExpired }: {
+export function OrderEditor({ order, products, services, onClose, onSaved, onExpired }: {
   order: PanelOrder | null;
   products: readonly AdminProduct[] | null;
+  services: readonly AdminService[] | null;
   onClose: () => void;
   onSaved: (message: string) => void;
   onExpired: () => void;
@@ -90,22 +93,21 @@ export function OrderEditor({ order, products, onClose, onSaved, onExpired }: {
   const plan = readPlan(pay, card);
   const suggested = suggestedFreight(items, mode);
   const terms = normalize(query).split(/\s+/).filter(Boolean);
-  // Produto com estoque por opção aparece uma vez por opção: a baixa sai do saldo certo.
+  const matches = (text: string) => terms.every((term) => normalize(text).includes(term));
   const found: Found[] = terms.length
-    ? (products ?? [])
-      .filter((product) => terms.every((term) => normalize(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""}`).includes(term)))
-      .flatMap(choicesOf)
-      .slice(0, 8)
+    ? [
+      ...(products ?? []).filter((product) => matches(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""}`)).map(productChoice),
+      ...(services ?? []).filter((service) => matches(`${service.name} serviço servico instalação instalacao`)).map(serviceChoice),
+    ].slice(0, 8)
     : [];
 
-  function add({ product, item }: Found) {
+  function add({ item }: Found) {
     setDirty(true);
     setQuery("");
-    const key = item.stockKey ?? item.sku;
     setLines((current) => {
-      const same = current.find((line) => (line.item.stockKey ?? line.item.sku) === key);
+      const same = current.find((line) => line.item.sku === item.sku && Boolean(line.item.service) === Boolean(item.service));
       if (same) return current.map((line) => (line === same ? { ...line, qty: String(Math.min(MAX_QTY, (Number(line.qty) || 0) + 1)) } : line));
-      return [...current, toLine({ ...item, slug: product.slug, qty: 1, heavy: Boolean(product.heavy) })];
+      return [...current, toLine({ ...item, qty: 1 })];
     });
   }
 
@@ -145,19 +147,19 @@ export function OrderEditor({ order, products, onClose, onSaved, onExpired }: {
               <Search size={18} aria-hidden="true" />
               <label htmlFor="editor-busca" className={s.srOnly}>Adicionar produto</label>
               <input
-                id="editor-busca" type="search" value={query} autoComplete="off" placeholder="Adicionar por nome, código ou código de barras"
+                id="editor-busca" type="search" value={query} autoComplete="off" placeholder="Adicionar produto ou serviço por nome, código ou código de barras"
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (found[0]) add(found[0]); } }}
               />
             </div>
             {terms.length > 0 && (
               <ul className={p.found}>
-                {found.length === 0 && <li><p>{products ? "Nenhum produto com essa busca." : "Carregando produtos…"}</p></li>}
+                {found.length === 0 && <li><p>{products ? "Nenhum produto ou serviço com essa busca." : "Carregando produtos…"}</p></li>}
                 {found.map((choice) => (
-                  <li key={choice.item.stockKey ?? choice.product.slug}>
+                  <li key={choice.key}>
                     <button type="button" onClick={() => add(choice)}>
                       <Plus size={16} aria-hidden="true" />
-                      <span>{choice.item.name}<small>{choice.product.sku}{choice.product.active ? "" : " · fora da loja"}</small></span>
+                      <span>{choice.item.name}<small>{choice.sub}{choice.active ? "" : " · fora da loja"}</small></span>
                       <b>{money(choice.item.cashPrice)}</b>
                     </button>
                   </li>
@@ -169,7 +171,7 @@ export function OrderEditor({ order, products, onClose, onSaved, onExpired }: {
           <ul className={p.lines}>
             {lines.map((line) => (
               <li key={line.key}>
-                <div className={p.lineName}><strong>{line.item.name}</strong><small>{line.item.sku}{line.item.heavy ? " · produto pesado" : ""}</small></div>
+                <div className={p.lineName}><strong>{line.item.name}</strong><small>{line.item.service ? "Serviço" : line.item.sku}{line.item.parts?.length ? ` · combo (${line.item.parts.map((part) => `${part.qty}x ${part.sku}`).join(", ")})` : ""}{line.item.heavy ? " · produto pesado" : ""}</small></div>
                 <label>Qtd<input type="number" min={1} max={MAX_QTY} inputMode="numeric" value={line.qty} onChange={(event) => change(line.key, { qty: event.target.value })} /></label>
                 <label>À vista<input inputMode="decimal" value={line.cash} onChange={(event) => change(line.key, { cash: event.target.value })} /></label>
                 <label>Cartão<input inputMode="decimal" value={line.card} onChange={(event) => change(line.key, { card: event.target.value })} /></label>
@@ -208,11 +210,11 @@ export function OrderEditor({ order, products, onClose, onSaved, onExpired }: {
               <label htmlFor="editor-pagamento">Pagamento</label>
               <select id="editor-pagamento" value={plan.choice} onChange={(event) => touch(setPay)(readPlan({ choice: event.target.value as PayChoice }, card))}>
                 <option value="avista">À vista</option>
-                <option value="link">Link de pagamento</option>
+                <option value="link">Link de pagamento (1x)</option>
                 <option value="maquininha">Maquininha {machinePlace(mode)}</option>
               </select>
             </div>
-            {plan.choice !== "avista" && (
+            {installmentsAllowed(plan.choice) && (
               <div className={s.addressField}>
                 <label htmlFor="editor-parcelas">Parcelas</label>
                 <select id="editor-parcelas" value={plan.installments} onChange={(event) => touch(setPay)({ choice: plan.choice, installments: Number(event.target.value) })}>

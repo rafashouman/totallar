@@ -13,6 +13,7 @@ import { paymentLabel, type PanelOrder, type PaymentMethod } from "./order-model
 import { NOTE_PANEL_MAX, ORDER_STATUSES, isOpen, nextStep, statusHint, statusLabel, type OrderStatus } from "./order-status";
 import { dayKey, normalize, whatsAppTo, whenOf } from "./panel-utils";
 import type { AdminProduct } from "./product-form";
+import type { AdminService } from "./service-form";
 import s from "./ferragem.module.css";
 import p from "./painel.module.css";
 
@@ -28,7 +29,7 @@ const FILTERS = [
 export type FilterId = (typeof FILTERS)[number]["id"];
 
 /** Fila de pedidos: situação, edição, fechamento como venda e reenvio do PDF. */
-export function PedidosTab({ orders, updatedAt, mail, paymentLink, query, setQuery, filter, setFilter, notice, setNotice, products, reload, onExpired }: {
+export function PedidosTab({ orders, updatedAt, mail, paymentLink, query, setQuery, filter, setFilter, notice, setNotice, products, services, reload, onExpired }: {
   orders: readonly PanelOrder[];
   updatedAt: number;
   mail: boolean;
@@ -40,6 +41,7 @@ export function PedidosTab({ orders, updatedAt, mail, paymentLink, query, setQue
   notice: string;
   setNotice: (value: string) => void;
   products: readonly AdminProduct[] | null;
+  services: readonly AdminService[] | null;
   reload: () => Promise<void>;
   onExpired: () => void;
 }) {
@@ -297,6 +299,7 @@ export function PedidosTab({ orders, updatedAt, mail, paymentLink, query, setQue
         <OrderEditor
           order={editing === "novo" ? null : editing}
           products={products}
+          services={services}
           onClose={() => setEditing(null)}
           onExpired={onExpired}
           onSaved={(message) => { setEditing(null); setNotice(message); reload(); }}
