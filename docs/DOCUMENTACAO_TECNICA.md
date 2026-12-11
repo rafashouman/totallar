@@ -40,7 +40,7 @@ A aplicação é um catálogo de casa e construção com carrinho, atendimento p
 | Produtos | Cadastro individual, duplicação, ativação, exclusão, CSV e fotos em lote; várias fotos por produto, com escolha da principal |
 | Banners | Seleção, ordem, foto e chamada dos produtos do carrossel da home |
 | Comercial | Edição e lançamento de pedidos pela loja, descontos, fechamento e estorno |
-| Integrações | Links do WhatsApp, ViaCEP, Google Maps e SMTP opcional |
+| Integrações | Links do WhatsApp, ViaCEP, Google Maps e e-mail opcional pela Resend |
 
 O site registra a intenção de compra e organiza o atendimento. Não há integração de cobrança automática, conciliação de pagamentos, emissão fiscal ou cotação de transportadora implementada no código analisado.
 
@@ -55,7 +55,6 @@ O site registra a intenção de compra e organiza o atendimento. Não há integr
 | Tailwind CSS | `^4` | Estilos globais, em conjunto com CSS Modules |
 | Sharp | `^0.35.6`; `0.35.6` instalado | Tratamento e conversão de imagens |
 | pdf-lib | `^1.17.1` | PDF dos pedidos |
-| Nodemailer | `^10.6.3` | SMTP para PDF e recuperação de senha |
 | Lucide React | `^1.52.0` | Ícones |
 
 As versões efetivas devem ser conferidas no `package-lock.json` e na instalação do ambiente. O Next instalado exige Node.js `>=20.9.0`, e o driver MongoDB instalado exige `>=20.19.0`; não se deve adotar apenas o mínimo do Next para este conjunto. O repositório não fixa a versão do Node por `engines` no manifesto.
@@ -138,10 +137,9 @@ Usar `.env.example` como referência de nomes e preencher `.env.local` com valor
 | `FERRAGEM_ADMIN_PASSWORD` | Necessária para habilitar o login; não existe senha padrão de acesso |
 | `COOKIE_SECURE` | Somente o texto `true` ativa cookies restritos a HTTPS |
 | `APP_ORIGIN` | Origem pública usada nos links de PDF e nova senha |
-| `SMTP_HOST` | Servidor de e-mail |
-| `SMTP_PORT` | Padrão 587; porta 465 usa TLS direto; demais exigem STARTTLS |
-| `SMTP_USER` / `SMTP_PASSWORD` | Credenciais SMTP |
-| `SMTP_FROM` | Remetente; junto às demais variáveis habilita os recursos de e-mail |
+| `RESEND_API_KEY` | Chave da API da Resend |
+| `RESEND_FROM` | Remetente do domínio verificado na Resend; junto à chave habilita os recursos de e-mail |
+| `RESEND_REPLY_TO` | Opcional: endereço que recebe as respostas dos clientes |
 
 **Banco:** `client.db(process.env.MONGODB_DB || "ferragem_total")` seleciona o banco. Não assumir que somente o nome no final da URI definirá a base usada.
 
@@ -383,7 +381,7 @@ O login limita cinco falhas por IP em cinco minutos, por memória de processo. O
 - `authVersion` permite invalidar sessões anteriores ao trocar a senha.
 - Cadastro registra aceite de privacidade. E-mail é único e normalizado para minúsculas; não há confirmação de propriedade do e-mail implementada.
 - Recuperação usa token aleatório, resumo salvo no cadastro, prazo de 30 minutos e consumo único. O token vai no fragmento `#token` da URL.
-- Recuperação por e-mail responde genericamente para evitar revelar existência da conta. Sem SMTP configurado, orienta atendimento da loja.
+- Recuperação por e-mail responde genericamente para evitar revelar existência da conta. Sem Resend configurada, orienta atendimento da loja.
 - A loja pode gerar um link de nova senha em Clientes; não vê nem define a senha do cliente.
 
 ### Limites de requisição
@@ -411,7 +409,7 @@ O PDF compartilhado reflete o estado atual do pedido ao abrir o link. Para prese
 
 WhatsApp é integração por URL `wa.me`, sem envio automático por API. Preparar a mensagem ou registrar “reenviado” no histórico não prova entrega ou leitura. O usuário conclui o envio no aplicativo. O compartilhamento do arquivo PDF pelo menu nativo depende do aparelho e navegador.
 
-SMTP é opcional. Para PDF por e-mail, exige configuração ativa e e-mail no pedido; é enviado como anexo. O transporte força TLS, tem limites de tempo e desabilita acesso a arquivos e URLs pelo Nodemailer. Recuperação de senha agenda o envio sem aguardar a conclusão; resposta de sucesso não confirma entrega do e-mail.
+O e-mail é opcional e sai pela API da Resend (HTTPS, limite de 15 segundos). Para PDF por e-mail, exige configuração ativa e e-mail no pedido; é enviado como anexo. Recuperação de senha agenda o envio sem aguardar a conclusão; resposta de sucesso não confirma entrega do e-mail.
 
 ## 11. Vendas e relatórios
 
@@ -474,7 +472,7 @@ Exportações CSV não carregam o conjunto completo do banco e não substituem e
 | Foto falha no envio | Sessão, tamanho, formato, limite de pixels, Sharp e disponibilidade do banco |
 | Erro 413 antes da resposta da aplicação | Limite de upload do proxy; considerar 12 MiB mais o overhead multipart |
 | Produto alterado continua antigo | Cache/tag, sessão da página já aberta e atualização do navegador |
-| E-mail não sai ou botão não aparece | `SMTP_*`, TLS/porta, remetente e e-mail salvo no pedido |
+| E-mail não sai ou botão não aparece | `RESEND_*`, domínio verificado na Resend, remetente e e-mail salvo no pedido |
 | Link do PDF ou de senha usa domínio errado | `APP_ORIGIN`; para SEO e textos, revisar também as referências fixas |
 | CEP não permite entrega | Faixa mais específica, regra, modo, ponto central e configuração salva |
 | Venda não aparece | Fechamento, intervalo, data comercial, estado estornado e limites da consulta |
@@ -487,7 +485,7 @@ Estes pontos foram identificados no código e não alterados por este trabalho d
 
 1. **Demonstração presente:** `DemoShell.tsx` inclui `DemoOverlay.tsx`, com faixa e marca d'água. Produtos iniciais são descritos como ilustrativos. Existem títulos e textos com “Demo” e “demonstração”. Homologar os dados e a apresentação antes da abertura comercial.
 2. **SEO e domínio incompletos:** categorias e produtos usam `noindex`. A home permite indexação, mas mantém texto de demonstração. `CatalogPage.tsx` e a página de produto ainda usam `https://nexusync.online` em dados estruturados; a mensagem de dúvida sobre produto também usa essa origem. `site-metadata.ts` mantém `siteName` NexuSync e imagem padrão `/images/og-nexusync.jpg`. Não há `sitemap` ou arquivo de rota `robots` em `src/app` na versão analisada. Configurar `APP_ORIGIN` isoladamente não resolve esses pontos.
-3. **Dependências externas opcionais:** existência da tela de e-mail ou de link não comprova SMTP ativo nem provedor de cobrança configurado. Página demonstrativa não efetua pagamento.
+3. **Dependências externas opcionais:** existência da tela de e-mail ou de link não comprova Resend ativa nem provedor de cobrança configurado. Página demonstrativa não efetua pagamento.
 4. **Estoque consultivo:** não há reserva nem bloqueio de venda por saldo. Fechamento pode zerar o saldo insuficiente. Confirmar disponibilidade na operação e conferir estornos.
 5. **Consistência entre coleções:** ausência de transações e reconciliação completa exige investigação manual se houver falha entre etapas de fechamento/estorno.
 6. **Sessão administrativa por processo:** reinícios e balanceamento entre instâncias afetam continuidade do acesso; não há contas individuais de funcionários.
@@ -510,7 +508,7 @@ O roteiro abaixo é uma proposta de homologação; **não foi executado nesta an
 - [ ] Fechar pedido com estoque controlado; verificar pagamento, venda e baixa. Reabrir e conferir estorno sem saída manual duplicada.
 - [ ] Conferir comportamento com saldo insuficiente e quantidade devolvida no estorno.
 - [ ] Abrir PDF pelo painel, conta correta, conta diferente e token válido/inválido.
-- [ ] Testar recuperação de senha, vencimento e uso único; SMTP deve usar destinatários de teste.
+- [ ] Testar recuperação de senha, vencimento e uso único; o e-mail deve usar destinatários de teste.
 - [ ] Conferir Vendas versus Relatórios pelas datas corretas e filtros aplicados.
 - [ ] Homologar domínio, metadados, imagens sociais, indexação e retirada dos avisos de demonstração.
 - [ ] Validar backup, restauração, HTTPS, processo de publicação e recuperação no servidor.

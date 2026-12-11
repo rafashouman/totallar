@@ -23,7 +23,7 @@ Projeto Next.js independente para o catálogo **Total Lar (`ferragem-total`)**, 
    ```bash
    npm install
    ```
-3. Crie `.env.local` a partir de `.env.example` e configure `MONGODB_URI`, `FERRAGEM_ADMIN_USER`, `FERRAGEM_ADMIN_PASSWORD` (sem ela ninguém entra no painel) e `APP_ORIGIN`. As `SMTP_*` são opcionais.
+3. Crie `.env.local` a partir de `.env.example` e configure `MONGODB_URI`, `FERRAGEM_ADMIN_USER`, `FERRAGEM_ADMIN_PASSWORD` (sem ela ninguém entra no painel) e `APP_ORIGIN`. As `RESEND_*` (e-mail pela Resend) são opcionais.
 4. Inicie em desenvolvimento:
    ```bash
    npm run dev

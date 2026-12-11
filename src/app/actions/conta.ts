@@ -64,7 +64,7 @@ export async function cadastrarCliente(input: { name: string; email: string; pho
   try {
     if (await overLimit(`cadastro:${await clientIp()}`, 10, 60 * 60 * 1000)) return { ok: false, message: "Muitos cadastros seguidos. Aguarde um pouco e tente de novo." };
     const now = new Date();
-    // Sem SMTP não há como confirmar: a conta nasce liberada para não travar o cliente.
+    // Sem e-mail configurado não há como confirmar: a conta nasce liberada para não travar o cliente.
     const verify = mailReady();
     const customer: CustomerDoc = {
       _id: new ObjectId(), email, name, phone, address, ...(await hashPassword(input.password)), authVersion: 0, consentAt: now, createdAt: now, updatedAt: now,
@@ -190,7 +190,7 @@ export async function trocarSenha(current: string, next: string): Promise<Accoun
   }
 }
 
-/** Sempre a mesma resposta, exista ou não a conta. Sem SMTP configurado, avisa que a recuperação é pela loja. */
+/** Sempre a mesma resposta, exista ou não a conta. Sem e-mail configurado, avisa que a recuperação é pela loja. */
 export async function pedirNovaSenha(rawEmail: string): Promise<AccountResult> {
   if (!mailReady()) return { ok: false, message: "sem-email" };
   const email = emailOf(rawEmail);
