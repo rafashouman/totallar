@@ -3,11 +3,12 @@ import "server-only";
 import { revalidateTag, unstable_cache } from "next/cache";
 import type { Service } from "@/components/ferragem/catalog-data";
 import type { AdminService } from "@/components/ferragem/service-form";
+import type { PageService } from "@/components/ferragem/services-page-model";
 import { getDb } from "@/lib/mongodb";
 
 /**
  * Serviços da loja (`ferragem_servicos`, `_id` = slug). O produto guarda os slugs dos serviços que oferece;
- * a loja lê só os ativos, com cache, e o pedido confere o preço aqui, nunca o do navegador.
+ * a loja lê só os ativos, com cache.
  */
 export const SERVICES_TAG = "ferragem-servicos";
 const COLLECTION = "ferragem_servicos";
@@ -48,10 +49,25 @@ export async function getServices(): Promise<Service[]> {
   }
 }
 
-/** Serviços de agora, sem cache: o pedido confere o preço com eles. */
-export async function currentServices(): Promise<Service[]> {
-  const docs = await (await collection()).find({ active: true }).toArray();
-  return docs.map(({ _id, name, price, summary }) => ({ slug: _id, name, price, ...(summary ? { summary } : {}) }));
+const readPageServices = unstable_cache(
+  async (): Promise<PageService[]> => {
+    const docs = await (await collection()).find({ active: true }).sort({ position: 1, _id: 1 }).toArray();
+    return docs.map(({ _id, name, price, summary, icon, includes, highlight, conditions }) => ({
+      slug: _id, name, price, ...(summary ? { summary } : {}), icon: icon ?? "wrench", includes: includes ?? [],
+      ...(highlight ? { highlight } : {}), ...(conditions ? { conditions } : {}),
+    }));
+  },
+  ["ferragem-servicos-pagina-lista-2"],
+  { tags: [SERVICES_TAG], revalidate: 60 },
+);
+
+/** Serviços ativos com ícone e itens incluídos, para a página /servicos e o banner da home. Sem banco, lista vazia. */
+export async function getPageServices(): Promise<PageService[]> {
+  try {
+    return await readPageServices();
+  } catch {
+    return [];
+  }
 }
 
 export type ServiceSaveResult = "ok" | "slug-em-uso" | "sumiu";
@@ -70,9 +86,11 @@ export async function saveService(service: Omit<AdminService, "position">, isNew
     }
     return "ok";
   }
+  // Campo opcional deixado em branco no painel sai do banco.
+  const empty = (["summary", "includes", "highlight", "conditions"] as const).filter((key) => !fields[key]);
   const result = await services.updateOne(
     { _id: slug },
-    { $set: { ...fields, updatedAt: now }, ...(fields.summary ? {} : { $unset: { summary: "" } }) },
+    { $set: { ...fields, updatedAt: now }, ...(empty.length ? { $unset: Object.fromEntries(empty.map((key) => [key, ""])) } : {}) },
   );
   return result.matchedCount ? "ok" : "sumiu";
 }

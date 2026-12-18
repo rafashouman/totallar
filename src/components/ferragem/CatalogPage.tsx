@@ -5,10 +5,16 @@ import { JsonLd } from "@/components/JsonLd";
 import { getHeroSlides } from "@/lib/banner-settings";
 import { getCatalog } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
+import { getPageServices } from "@/lib/ferragem-services";
+import { getRentalPage, getRentals } from "@/lib/rentals";
+import { getServicesPage } from "@/lib/services-page";
 import { STORE, departments, isIn, quickDepartments, siteUrl, productPath, storeWhatsApp, subcategoriesOf, type Category } from "./catalog-data";
 import { CatalogBrowser } from "./CatalogBrowser";
 import { HeroCarousel } from "./HeroCarousel";
+import { HeroTextCarousel } from "./HeroTextCarousel";
 import { CategoryIcon } from "./ProductArt";
+import { RentalHeroSlide } from "./RentalHero";
+import { ServicesHeroSlide } from "./ServicesHero";
 import s from "./ferragem.module.css";
 
 const SITE = siteUrl;
@@ -27,6 +33,10 @@ export async function CatalogPage({ category }: { category?: Category }) {
   const products = category ? PRODUCTS.filter((product) => isIn(product, category.slug, allCategories)) : PRODUCTS;
   const path = category ? `${STORE.basePath}/categoria/${category.slug}` : (STORE.basePath || "/");
   const slides = category ? [] : await getHeroSlides();
+  const [servicesPage, pageServices] = category ? [null, []] : await Promise.all([getServicesPage(), getPageServices()]);
+  const showServices = Boolean(servicesPage?.home && pageServices.length > 0);
+  const [rentalPage, rentals] = category ? [null, []] : await Promise.all([getRentalPage(), getRentals()]);
+  const showRentals = Boolean(rentalPage?.home && rentals.length > 0);
   const categoryIndex = category ? CATEGORIES.findIndex((item) => item.slug === category.slug) + 1 : 0;
 
   return (
@@ -72,34 +82,43 @@ export async function CatalogPage({ category }: { category?: Category }) {
             <div className={s.blueprint} aria-hidden="true" />
             <div className={s.bannerGrid}>
               <div className={s.bannerContent}>
-                <p className={s.kicker}>
-                  <span aria-hidden="true">{"//"}</span> Catálogo {STORE.name} · {PRODUCTS.length} produtos
-                </p>
-                <h1 id="titulo-catalogo" className={s.title}>
-                  <span className={s.titleLine}>Tudo pra</span>{" "}
-                  <span className={s.titleHot}>obra</span>{" "}
-                  <span className={s.titleOutline}>e pra casa.</span>
-                </h1>
-                <p className={s.lead}>
-                  Ferramentas, material elétrico e hidráulico, tintas e construção. Veja o preço à vista e parcelado e
-                  mande o produto para a loja ou para quem vai comprar com você.
-                </p>
-                <div className={s.ctaRow}>
-                  <a href="#produtos" className={s.cta}>
-                    <span>Ver produtos</span>
-                    <span className={s.ctaArrow} aria-hidden="true"><ArrowDown size={20} /></span>
-                  </a>
-                  <a className={s.ctaGhost} href={storeWhatsApp(`Olá! Vim pelo catálogo da ${STORE.name} e quero tirar uma dúvida.`)} target="_blank" rel="noopener noreferrer">
-                    <MessageCircle size={18} aria-hidden="true" />
-                    <span>Falar com a loja</span>
-                    <span className={s.srOnly}> pelo WhatsApp (abre em nova aba)</span>
-                  </a>
-                </div>
-                <dl className={s.stats}>
-                  <div><dt>Produtos</dt><dd>{PRODUCTS.length}</dd></div>
-                  <div><dt>Categorias</dt><dd>{CATEGORIES.length}</dd></div>
-                  <div><dt>No cartão</dt><dd>{STORE.maxInstallments}x</dd></div>
-                </dl>
+                <HeroTextCarousel
+                  labels={["Catálogo", ...(showServices ? ["Serviços"] : []), ...(showRentals ? ["Locação"] : [])]}
+                  slides={[
+                    <div key="catalogo">
+                      <p className={s.kicker}>
+                        <span aria-hidden="true">{"//"}</span> Catálogo {STORE.name} · {PRODUCTS.length} produtos
+                      </p>
+                      <h1 id="titulo-catalogo" className={s.title}>
+                        <span className={s.titleLine}>Tudo pra</span>{" "}
+                        <span className={s.titleHot}>obra</span>{" "}
+                        <span className={s.titleOutline}>e pra casa.</span>
+                      </h1>
+                      <p className={s.lead}>
+                        Ferramentas, material elétrico e hidráulico, tintas e construção. Veja o preço à vista e parcelado e
+                        mande o produto para a loja ou para quem vai comprar com você.
+                      </p>
+                      <div className={s.ctaRow}>
+                        <a href="#produtos" className={s.cta}>
+                          <span>Ver produtos</span>
+                          <span className={s.ctaArrow} aria-hidden="true"><ArrowDown size={20} /></span>
+                        </a>
+                        <a className={s.ctaGhost} href={storeWhatsApp(`Olá! Vim pelo catálogo da ${STORE.name} e quero tirar uma dúvida.`)} target="_blank" rel="noopener noreferrer">
+                          <MessageCircle size={18} aria-hidden="true" />
+                          <span>Falar com a loja</span>
+                          <span className={s.srOnly}> pelo WhatsApp (abre em nova aba)</span>
+                        </a>
+                      </div>
+                      <dl className={s.stats}>
+                        <div><dt>Produtos</dt><dd>{PRODUCTS.length}</dd></div>
+                        <div><dt>Categorias</dt><dd>{CATEGORIES.length}</dd></div>
+                        <div><dt>No cartão</dt><dd>{STORE.maxInstallments}x</dd></div>
+                      </dl>
+                    </div>,
+                    ...(showServices && servicesPage ? [<ServicesHeroSlide key="servicos" page={servicesPage} services={pageServices} />] : []),
+                    ...(showRentals && rentalPage ? [<RentalHeroSlide key="locacao" page={rentalPage} rentals={rentals} />] : []),
+                  ]}
+                />
               </div>
               {slides.length > 0 ? (
                 <HeroCarousel slides={slides} />

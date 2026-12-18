@@ -4,11 +4,10 @@ import { headers } from "next/headers";
 import { currentStock, getCatalog } from "@/lib/ferragem-catalog";
 import { currentCustomer } from "@/lib/customer-auth";
 import { quoteDelivery } from "@/lib/delivery-settings";
-import { currentServices, getServices } from "@/lib/ferragem-services";
 import { newCode, openRetention, orders } from "@/lib/orders";
 import {
-  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, mapsLink, orderMessage, readPlan, serviceAsProduct, stockPartsOf, storeWhatsApp,
-  type Delivery, type Product, type Service,
+  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, mapsLink, orderMessage, readPlan, stockPartsOf, storeWhatsApp,
+  type Delivery, type Product,
 } from "@/components/ferragem/catalog-data";
 import { forCart } from "@/components/ferragem/suggestions";
 
@@ -69,20 +68,15 @@ export async function sendFerragemOrder(input: {
   if (typeof input.requestId !== "string" || !/^[a-z0-9-]{10,64}$/.test(input.requestId)) return invalid;
   if (!Array.isArray(input.items) || input.items.length === 0 || input.items.length > MAX_LINES) return invalid;
 
-  // Preço e disponibilidade vêm do catálogo e dos serviços cadastrados pela loja, nunca do navegador.
-  const [catalog, services] = await Promise.all([getCatalog(), currentServices().catch(() => null)]);
+  // Preço e disponibilidade vêm do catálogo, nunca do navegador.
+  const catalog = await getCatalog();
   const bySku = new Map(catalog.map((product) => [product.sku, product]));
-  const lines: { product: Product; qty: number; detail?: string; service?: true }[] = [];
-  for (const item of input.items as { slug?: unknown; qty?: unknown; service?: unknown; for?: unknown }[]) {
+  const lines: { product: Product; qty: number }[] = [];
+  for (const item of input.items as { slug?: unknown; qty?: unknown; service?: unknown }[]) {
     const qty = Number(item?.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return { ok: false, error: "Confira as quantidades do carrinho e tente de novo." };
-    if (item?.service === true) {
-      const service = typeof item.slug === "string" ? services?.find((entry) => entry.slug === item.slug) : undefined;
-      if (!service) return { ok: false, error: "Um serviço do carrinho não está mais disponível. Tire do carrinho e tente de novo." };
-      const forProduct = typeof item.for === "string" ? catalog.find((entry) => entry.slug === item.for) : undefined;
-      lines.push({ product: serviceAsProduct(service), qty, service: true, ...(forProduct ? { detail: `para ${forProduct.name}` } : {}) });
-      continue;
-    }
+    // Página aberta antes da mudança: serviço não entra mais no pedido do site.
+    if (item?.service === true) return { ok: false, error: "Serviços agora são pedidos pela página de serviços. Atualize esta página e envie o pedido de novo." };
     const product = typeof item?.slug === "string" ? catalog.find((entry) => entry.slug === item.slug) : undefined;
     if (!product) return { ok: false, error: "Um produto do carrinho mudou no catálogo. Remova e adicione de novo." };
     lines.push({ product, qty });
@@ -91,8 +85,7 @@ export async function sendFerragemOrder(input: {
   // Estoque de agora, sem cache: o carrinho nunca passa do saldo. O combo tira de cada item, somando com o mesmo item
   // comprado avulso. Sem resposta do banco, vale o da loja (cache curto).
   const units = new Map<string, { name: string; cached: number | undefined; qty: number }>();
-  for (const { product, qty, service } of lines) {
-    if (service) continue;
+  for (const { product, qty } of lines) {
     for (const part of stockPartsOf(product)) {
       const item = bySku.get(part.sku);
       const name = part.sku === product.sku ? product.name : item?.name ?? `um item do ${product.name}`;
@@ -154,18 +147,16 @@ export async function sendFerragemOrder(input: {
           version: 0,
           origin: "site",
           ...(customer ? { customerId: customer._id } : {}),
-          // O produto do serviço vai no nome do item: aparece igual no painel, no PDF e nas vendas.
-          items: lines.map(({ product, qty, detail, service }) => ({
+          items: lines.map(({ product, qty }) => ({
             slug: product.slug,
             sku: product.sku,
-            name: (detail ? `${product.name} (${detail})` : product.name).slice(0, 120),
+            name: product.name.slice(0, 120),
             qty,
             cashPrice: product.cashPrice,
             cardPrice: product.cardPrice,
             heavy: Boolean(product.heavy),
-            // Combo dá baixa em cada item; serviço não mexe no estoque.
+            // Combo dá baixa em cada item.
             ...(product.combo?.length ? { parts: product.combo } : {}),
-            ...(service ? { service: true as const } : {}),
           })),
           customer: { name: delivery.name, phone: delivery.phone, email: customer?.email ?? "" },
           mode: delivery.mode as "entrega" | "retirada",
@@ -202,13 +193,13 @@ export async function sendFerragemOrder(input: {
 }
 
 /**
- * Produtos do carrinho com o preço de agora, os serviços da loja e o que combina com os produtos.
+ * Produtos do carrinho com o preço de agora e o que combina com os produtos.
  * Produto que saiu da loja não volta na lista. Combo e item avulso que dividem o mesmo saldo são conferidos ao enviar o pedido.
  */
-export async function loadCart(slugs: unknown): Promise<{ products: Product[]; services: Service[]; suggestions: Product[] }> {
+export async function loadCart(slugs: unknown): Promise<{ products: Product[]; suggestions: Product[] }> {
   const wanted = (Array.isArray(slugs) ? slugs : []).filter((slug): slug is string => typeof slug === "string").slice(0, MAX_LINES);
-  const [catalog, services] = await Promise.all([getCatalog(), getServices()]);
+  const catalog = await getCatalog();
   const bySlug = new Map(catalog.map((product) => [product.slug, product]));
   const products = wanted.flatMap((slug) => bySlug.get(slug) ?? []);
-  return { products, services, suggestions: wanted.length ? forCart(wanted, catalog) : catalog.filter((product) => product.badge).slice(0, 4) };
+  return { products, suggestions: wanted.length ? forCart(wanted, catalog) : catalog.filter((product) => product.badge).slice(0, 4) };
 }

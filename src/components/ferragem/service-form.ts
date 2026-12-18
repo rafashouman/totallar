@@ -4,13 +4,17 @@
  */
 import type { Service } from "./catalog-data";
 import { moneyInput, parseMoney, slugify } from "./product-form";
+import { isServiceIcon, type ServiceIconKey } from "./services-page-model";
 
-export const SERVICE_LIMITS = { name: 60, summary: 200 } as const;
+export const SERVICE_LIMITS = { name: 60, summary: 200, includes: 6, include: 70, highlight: 60, conditions: 400 } as const;
 
-/** Serviço como o painel vê: com situação (ativo aparece na loja) e ordem na lista. */
-export type AdminService = Service & { active: boolean; position: number };
+/**
+ * Serviço como o painel vê: com situação (ativo aparece na loja e na página /servicos) e ordem na lista.
+ * Ícone, itens incluídos, destaque e condições só aparecem nas páginas de serviços.
+ */
+export type AdminService = Service & { active: boolean; position: number; icon?: ServiceIconKey; includes?: string[]; highlight?: string; conditions?: string };
 
-export type ServiceInput = { slug: string; name: string; price: string; summary: string; active: boolean };
+export type ServiceInput = { slug: string; name: string; price: string; summary: string; icon: string; includes: string; highlight: string; conditions: string; active: boolean };
 export type ServiceErrors = Partial<Record<keyof ServiceInput, string>>;
 
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -20,6 +24,10 @@ export const toServiceInput = (service?: AdminService): ServiceInput => ({
   name: service?.name ?? "",
   price: moneyInput(service?.price),
   summary: service?.summary ?? "",
+  icon: service?.icon ?? "wrench",
+  includes: (service?.includes ?? []).join("\n"),
+  highlight: service?.highlight ?? "",
+  conditions: service?.conditions ?? "",
   active: service?.active ?? true,
 });
 
@@ -29,7 +37,14 @@ export function fromServiceInput(raw: Partial<ServiceInput>, list: readonly Admi
   const name = line(raw.name, SERVICE_LIMITS.name);
   const slug = isNew ? slugify(name).slice(0, 60) : line(raw.slug, 60);
   const summary = line(raw.summary, SERVICE_LIMITS.summary);
+  const highlight = line(raw.highlight, SERVICE_LIMITS.highlight);
+  const conditions = line(raw.conditions, SERVICE_LIMITS.conditions);
   const price = parseMoney(raw.price ?? "");
+  const icon: ServiceIconKey = isServiceIcon(raw.icon) ? raw.icon : "wrench";
+  const includes = (typeof raw.includes === "string" ? raw.includes.split("\n") : [])
+    .map((item) => line(item, SERVICE_LIMITS.include))
+    .filter(Boolean)
+    .slice(0, SERVICE_LIMITS.includes);
 
   if (name.length < 3) errors.name = "Informe o nome do serviço.";
   else if (isNew && !slug) errors.name = "Use letras ou números no nome.";
@@ -39,5 +54,11 @@ export function fromServiceInput(raw: Partial<ServiceInput>, list: readonly Admi
   if (price === null || price === "erro") errors.price = "Informe o preço do serviço, como 80,00.";
 
   if (Object.keys(errors).length) return { service: null, errors };
-  return { service: { slug, name, price: price as number, ...(summary ? { summary } : {}), active: raw.active !== false }, errors };
+  return {
+    service: {
+      slug, name, price: price as number, ...(summary ? { summary } : {}), icon, ...(includes.length ? { includes } : {}),
+      ...(highlight ? { highlight } : {}), ...(conditions ? { conditions } : {}), active: raw.active !== false,
+    },
+    errors,
+  };
 }

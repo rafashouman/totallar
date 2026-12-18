@@ -57,7 +57,7 @@ export type ProductInput = {
   together: string[];
   /** Combo: os produtos que formam este, pelo código, com a quantidade de cada. Vazio = produto comum. */
   combo: ComboPart[];
-  /** Serviços (slugs) que o cliente pode incluir junto com este produto. */
+  /** Serviços (slugs) anunciados na página deste produto. */
   services: string[];
 };
 

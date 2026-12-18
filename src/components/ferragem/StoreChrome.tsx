@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, Clock, Hammer, MapPin, MessageCircle, Moon, Search, ShoppingCart, Sun, UserRound, X } from "lucide-react";
+import { ChevronDown, Clock, Hammer, Drill, Handshake, MapPin, MessageCircle, Moon, Search, ShoppingCart, Sun, UserRound, X } from "lucide-react";
 import { STORE, cartPath, painelPath, storeWhatsApp, type MenuItem } from "./catalog-data";
 import { accountHint } from "./account-hint";
 import { useCart } from "./cart-store";
 import { setTheme, useTheme } from "./theme-store";
 import { SEARCH_PARAM, setSearch, syncFiltersFromUrl, useSearch } from "./search-store";
 import { CategoryIcon } from "./ProductArt";
+import type { PageLink } from "./page-model";
 import s from "./ferragem.module.css";
 
 /** Logo da loja ou, sem logo, ícone com nome e slogan. */
@@ -143,7 +144,7 @@ function HeaderSearch() {
 }
 
 /** `categories`: o menu já montado (`menuTree`), na ordem do painel. */
-export function StoreHeader({ categories }: { categories: readonly MenuItem[] }) {
+export function StoreHeader({ categories, pages }: { categories: readonly MenuItem[]; pages: readonly PageLink[] }) {
   return (
     <header className={s.header}>
       <div className={s.headerInner}>
@@ -166,7 +167,7 @@ export function StoreHeader({ categories }: { categories: readonly MenuItem[] })
         <AccountLink />
         <CartLink />
       </div>
-      <CategoryNav categories={categories} />
+      <CategoryNav categories={categories} pages={pages} />
     </header>
   );
 }
@@ -175,7 +176,7 @@ export function StoreHeader({ categories }: { categories: readonly MenuItem[] })
  * Menu de departamentos. Cada departamento é um link; os que têm subcategorias abrem uma lista
  * ao passar o mouse, ao focar pelo teclado ou tocando na setinha (celular).
  */
-function CategoryNav({ categories }: { categories: readonly MenuItem[] }) {
+function CategoryNav({ categories, pages }: { categories: readonly MenuItem[]; pages: readonly PageLink[] }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const navRef = useRef<HTMLElement>(null);
@@ -252,12 +253,29 @@ function CategoryNav({ categories }: { categories: readonly MenuItem[] }) {
             </li>
           );
         })}
+        <li className={s.catItem}>
+          <Link href="/servicos" className={s.catLink} aria-current={pathname === "/servicos" ? "page" : undefined}>
+            <Handshake size={16} aria-hidden="true" />
+            Serviços
+          </Link>
+        </li>
+        <li className={s.catItem}>
+          <Link href="/locacao" className={s.catLink} aria-current={pathname === "/locacao" ? "page" : undefined}>
+            <Drill size={16} aria-hidden="true" />
+            Locação
+          </Link>
+        </li>
+        {pages.map((page) => (
+          <li key={page.slug} className={s.catItem}>
+            <Link href={`/${page.slug}`} className={s.catLink} aria-current={pathname === `/${page.slug}` ? "page" : undefined}>{page.title}</Link>
+          </li>
+        ))}
       </ul>
     </nav>
   );
 }
 
-export function StoreFooter() {
+export function StoreFooter({ pages }: { pages: readonly PageLink[] }) {
   const place = [STORE.address, STORE.city].filter(Boolean).join(" · ");
   return (
     <footer className={s.footer}>
@@ -274,7 +292,9 @@ export function StoreFooter() {
             Escolha seus produtos, monte seu carrinho e clique em “Fazer Pedido”. <br></br>Nossa equipe cuidará do restante pelo WhatsApp. Boas compras!
           </p>
           <p className={s.footerNote}>
-            <Link href="/sobre">Sobre a Total Lar</Link> · <Link href="/conta" prefetch={false}>Minha conta</Link> · <Link href="/privacidade">Privacidade</Link> ·{" "}
+            <Link href="/sobre">Sobre a Total Lar</Link> · <Link href="/servicos">Serviços</Link> · <Link href="/locacao">Locação</Link> ·{" "}
+            {pages.map((page) => <Fragment key={page.slug}><Link href={`/${page.slug}`}>{page.title}</Link> · </Fragment>)}
+            <Link href="/conta" prefetch={false}>Minha conta</Link> · <Link href="/privacidade">Privacidade</Link> ·{" "}
             <Link href={painelPath} prefetch={false}>Área da loja</Link>
           </p>
         </div>

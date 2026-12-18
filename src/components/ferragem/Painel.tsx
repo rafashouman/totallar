@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, FileSpreadsheet, FolderTree, GalleryHorizontal, LogOut, Package, RefreshCw, Truck, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, Drill, FileSpreadsheet, FileText, FolderTree, GalleryHorizontal, Handshake, LogOut, Package, RefreshCw, Truck, Users, Wrench, type LucideIcon } from "lucide-react";
 import { listFerragemOrders, listFerragemStock, loginFerragem, logoutFerragem, moveFerragemStock, setFerragemStockMin } from "@/app/actions/ferragemPainel";
 import { listFerragemCategories } from "@/app/actions/ferragemCategorias";
 import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
@@ -17,6 +17,10 @@ import { PagamentoTab } from "./PagamentoTab";
 import { PedidosTab, type FilterId } from "./PedidosTab";
 import { ProdutosAdmin } from "./ProdutosAdmin";
 import { RelatorioTab } from "./RelatorioTab";
+import { LocacaoAdmin } from "./LocacaoAdmin";
+import { LocacaoPageTab } from "./LocacaoPageTab";
+import { PaginasAdmin } from "./PaginasAdmin";
+import { ServicesPageTab } from "./ServicesPageTab";
 import { ServicosAdmin } from "./ServicosAdmin";
 import { VendasTab } from "./VendasTab";
 import type { PanelOrder } from "./order-model";
@@ -34,6 +38,10 @@ const TABS = [
   { id: "produtos", label: "Produtos", icon: Package },
   { id: "categorias", label: "Categorias", icon: FolderTree },
   { id: "servicos", label: "Serviços", icon: Wrench },
+  { id: "servicos-pagina", label: "Página de serviços", icon: Handshake },
+  { id: "locacao", label: "Locação", icon: Drill },
+  { id: "locacao-pagina", label: "Página de locação", icon: FileText },
+  { id: "paginas", label: "Páginas", icon: FileText },
   { id: "banners", label: "Banners", icon: GalleryHorizontal },
   { id: "estoque", label: "Estoque", icon: Boxes },
   { id: "entregas", label: "Entregas", icon: Truck },
@@ -42,20 +50,29 @@ const TABS = [
 ] as const satisfies readonly { id: string; label: string; icon: LucideIcon }[];
 type TabId = (typeof TABS)[number]["id"];
 
-/** Vendas, relatórios e pagamento ficam juntos numa aba só, com uma segunda linha de abas. */
-const FINANCE: readonly TabId[] = ["vendas", "relatorios", "pagamento"];
-const NAV: readonly { id: TabId | "financeiro"; label: string; icon: LucideIcon }[] = [
-  ...TABS.filter((item) => item.id === "pedidos"),
-  { id: "financeiro", label: "Financeiro", icon: Wallet },
-  ...TABS.filter((item) => item.id !== "pedidos" && !FINANCE.includes(item.id)),
-];
+/** Abas agrupadas numa só, com uma segunda linha de abas: financeiro, serviços e locação. */
+const GROUPS = [
+  { id: "financeiro", label: "Financeiro", icon: Wallet, tabs: ["vendas", "relatorios", "pagamento"] },
+  { id: "grupo-servicos", label: "Serviços", icon: Wrench, tabs: ["servicos", "servicos-pagina"] },
+  { id: "grupo-locacao", label: "Locação", icon: Drill, tabs: ["locacao", "locacao-pagina"] },
+] as const satisfies readonly { id: string; label: string; icon: LucideIcon; tabs: readonly TabId[] }[];
+type Group = (typeof GROUPS)[number];
+type GroupId = Group["id"];
+const groupOf = (tab: TabId): Group | undefined => GROUPS.find((group) => (group.tabs as readonly TabId[]).includes(tab));
+/** Cada grupo entra no lugar da primeira aba dele. */
+type NavItem = { id: TabId | GroupId; label: string; icon: LucideIcon };
+const NAV: readonly NavItem[] = TABS.flatMap((item): NavItem[] => {
+  const group = groupOf(item.id);
+  if (!group) return [item];
+  return group.tabs[0] === item.id ? [group] : [];
+});
 
 const STOCK: StockAdapter = { load: listFerragemStock, move: moveFerragemStock, setMin: setFerragemStockMin };
 
 export function Painel() {
   const [view, setView] = useState<"abrindo" | "login" | "painel">("abrindo");
   const [tab, setTab] = useState<TabId>("pedidos");
-  const [lastFinance, setLastFinance] = useState<TabId>("vendas");
+  const [lastInGroup, setLastInGroup] = useState<Partial<Record<GroupId, TabId>>>({});
   const [orders, setOrders] = useState<PanelOrder[] | null>(null);
   const [mail, setMail] = useState(false);
   const [paymentLink, setPaymentLink] = useState(DEMO_PAYMENT_LINK);
@@ -221,24 +238,29 @@ export function Painel() {
 
       <nav className={p.tabs} aria-label="Áreas do painel">
         {NAV.map(({ id, label, icon: Icon }) => {
-          const current = id === "financeiro" ? FINANCE.includes(tab) : tab === id;
+          const group = GROUPS.find((item) => item.id === id);
+          const current = group ? groupOf(tab)?.id === group.id : tab === id;
           return (
-            <button key={id} type="button" aria-current={current ? "page" : undefined} onClick={() => setTab(id === "financeiro" ? lastFinance : id)}>
+            <button key={id} type="button" aria-current={current ? "page" : undefined} onClick={() => setTab(group ? (lastInGroup[group.id] ?? group.tabs[0]) : (id as TabId))}>
               <Icon size={18} aria-hidden="true" />{label}
               {id === "pedidos" && waiting > 0 && <span>{waiting}<span className={s.srOnly}> novos</span></span>}
             </button>
           );
         })}
       </nav>
-      {FINANCE.includes(tab) && (
-        <nav className={p.subTabs} aria-label="Financeiro">
-          {TABS.filter((item) => FINANCE.includes(item.id)).map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setLastFinance(id); }}>
-              <Icon size={16} aria-hidden="true" />{label}
-            </button>
-          ))}
-        </nav>
-      )}
+      {(() => {
+        const group = groupOf(tab);
+        if (!group) return null;
+        return (
+          <nav className={p.subTabs} aria-label={group.label}>
+            {TABS.filter((item) => (group.tabs as readonly TabId[]).includes(item.id)).map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setLastInGroup((last) => ({ ...last, [group.id]: id })); }}>
+                <Icon size={16} aria-hidden="true" />{label}
+              </button>
+            ))}
+          </nav>
+        );
+      })()}
 
       {loadError && <p className={s.fieldError} role="alert">{loadError}</p>}
 
@@ -253,6 +275,10 @@ export function Painel() {
       {tab === "produtos" && <ProdutosAdmin products={products} categories={categories} services={services} reload={loadProducts} onExpired={expired} onCategories={() => setTab("categorias")} onServices={() => setTab("servicos")} />}
       {tab === "categorias" && <CategoriasAdmin categories={categories} products={products} reload={loadProducts} onExpired={expired} />}
       {tab === "servicos" && <ServicosAdmin services={services} products={products} reload={loadProducts} onExpired={expired} />}
+      {tab === "servicos-pagina" && <ServicesPageTab services={services} onServices={() => setTab("servicos")} onExpired={expired} />}
+      {tab === "locacao" && <LocacaoAdmin onExpired={expired} />}
+      {tab === "locacao-pagina" && <LocacaoPageTab onExpired={expired} />}
+      {tab === "paginas" && <PaginasAdmin onExpired={expired} />}
       {tab === "banners" && <BannersTab products={products} onExpired={expired} />}
       {/* Combo não tem saldo próprio: o estoque é o dos itens. */}
       {tab === "estoque" && (

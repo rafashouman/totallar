@@ -6,18 +6,12 @@ import { ADDRESS_MAX, CASH_PLAN, MAX_QTY, NOTE_MAX, readPlan, type Delivery, typ
 
 export { ADDRESS_MAX, MAX_QTY, NOTE_MAX };
 
-/**
- * Linha do carrinho. Produto: só `slug` e `qty`. Serviço (instalação…): `service: true`, com o slug do serviço,
- * e `for` com o produto com que foi incluído (sai junto com ele).
- */
-export type CartItem = { slug: string; qty: number; service?: true; for?: string };
-
-/** Identifica a linha do carrinho: o mesmo serviço para outro produto é outra linha. */
-export const lineKey = (item: Pick<CartItem, "slug" | "service" | "for">) => (item.service ? ["servico", item.slug, item.for ?? ""].join("\u0001") : item.slug);
+/** Linha do carrinho: só produtos. Serviço é combinado direto com o profissional parceiro e não entra aqui. */
+export type CartItem = { slug: string; qty: number };
 
 /** Unidades do produto no carrinho. */
 export const unitsOf = (items: readonly CartItem[], slug: string) =>
-  items.reduce((sum, item) => sum + (!item.service && item.slug === slug ? item.qty : 0), 0);
+  items.reduce((sum, item) => sum + (item.slug === slug ? item.qty : 0), 0);
 type Cart = { items: CartItem[]; note: string; delivery: Delivery; pay: PayPlan };
 
 const KEY = "total-lar-carrinho-v1";
@@ -58,12 +52,12 @@ function read(): Cart {
     const found = new Map<string, CartItem>();
     for (const item of Array.isArray(data?.items) ? data.items : []) {
       if (typeof item?.slug !== "string" || !SLUG.test(item.slug) || !validQty(item.qty)) continue;
-      const line: CartItem = item.service === true
-        ? { slug: item.slug, qty: item.qty, service: true, ...(typeof item.for === "string" && SLUG.test(item.for) ? { for: item.for } : {}) }
-        : { slug: item.slug, qty: item.qty };
+      // Carrinho salvo quando o serviço ainda entrava junto: a linha do serviço sai.
+      if (item.service === true) continue;
+      const line: CartItem = { slug: item.slug, qty: item.qty };
       // Carrinho da época das variações: o mesmo produto com opções diferentes vira uma linha só.
-      const same = found.get(lineKey(line));
-      found.set(lineKey(line), same ? { ...line, qty: Math.min(MAX_QTY, same.qty + line.qty) } : line);
+      const same = found.get(line.slug);
+      found.set(line.slug, same ? { ...line, qty: Math.min(MAX_QTY, same.qty + line.qty) } : line);
     }
     return {
       items: [...found.values()],
@@ -115,45 +109,24 @@ const noop = () => () => {};
 /** `false` no HTML do servidor: evita mostrar "carrinho vazio" antes de ler o carrinho salvo. */
 export const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
 
-/**
- * Soma `qty` ao que já houver do produto. `limit` é o saldo que cabe no carrinho. Devolve quantas unidades entraram de fato.
- * `services`: serviços incluídos junto, com a mesma quantidade que entrou do produto.
- */
-export function addToCart(slug: string, qty = 1, limit = MAX_QTY, services: readonly string[] = []) {
+/** Soma `qty` ao que já houver do produto. `limit` é o saldo que cabe no carrinho. Devolve quantas unidades entraram de fato. */
+export function addToCart(slug: string, qty = 1, limit = MAX_QTY) {
   const cart = snapshot();
   const room = Math.max(0, Math.min(MAX_QTY, limit) - unitsOf(cart.items, slug));
   const added = Math.min(qty, room);
   if (added < 1) return 0;
-  let items = cart.items.some((item) => lineKey(item) === slug)
-    ? cart.items.map((item) => (lineKey(item) === slug ? { ...item, qty: Math.min(MAX_QTY, item.qty + added) } : item))
+  const items = cart.items.some((item) => item.slug === slug)
+    ? cart.items.map((item) => (item.slug === slug ? { ...item, qty: Math.min(MAX_QTY, item.qty + added) } : item))
     : [...cart.items, { slug, qty: added }];
-  for (const service of services) items = plus(items, { slug: service, qty: added, service: true, for: slug });
   write({ ...cart, items });
   return added;
 }
 
-const plus = (items: CartItem[], line: CartItem) => {
-  const key = lineKey(line);
-  return items.some((item) => lineKey(item) === key)
-    ? items.map((item) => (lineKey(item) === key ? { ...item, qty: Math.min(MAX_QTY, item.qty + line.qty) } : item))
-    : [...items, line];
-};
-
-/** Inclui um serviço sozinho (já tendo o produto no carrinho). */
-export const addService = (slug: string, forProduct: string, qty = 1) => write({ ...snapshot(), items: plus(snapshot().items, { slug, qty, service: true, for: forProduct }) });
-
-/** Troca a quantidade de uma linha (pela `lineKey`). Menos de 1 remove a linha; produto removido leva os serviços dele. */
-export function setQuantity(key: string, qty: number, limit = MAX_QTY) {
+/** Troca a quantidade de um produto. Menos de 1 remove a linha. */
+export function setQuantity(slug: string, qty: number, limit = MAX_QTY) {
   const cart = snapshot();
-  const current = cart.items.find((item) => lineKey(item) === key);
-  if (!current) return;
-  const allowed = Math.min(qty, MAX_QTY, current.service ? MAX_QTY : limit);
-  const items = cart.items.flatMap((item) => {
-    if (lineKey(item) === key) return allowed < 1 ? [] : [{ ...item, qty: allowed }];
-    if (allowed < 1 && !current.service && item.service && item.for === current.slug) return [];
-    return [item];
-  });
-  write({ ...cart, items });
+  const allowed = Math.min(qty, MAX_QTY, limit);
+  write({ ...cart, items: cart.items.flatMap((item) => (item.slug !== slug ? [item] : allowed < 1 ? [] : [{ ...item, qty: allowed }])) });
 }
 
 /** Deixa o carrinho dentro do estoque de agora. `limitOf` diz o saldo do produto; `undefined` = sem controle. Devolve os produtos que mudaram. */
@@ -161,15 +134,12 @@ export function fitToStock(limitOf: (slug: string) => number | undefined) {
   const cart = snapshot();
   const changed = new Set<string>();
   const items = cart.items.flatMap((item) => {
-    if (item.service) return [item];
     const limit = limitOf(item.slug);
     if (limit === undefined || item.qty <= limit) return [item];
     changed.add(item.slug);
     return limit > 0 ? [{ ...item, qty: limit }] : [];
   });
-  // Serviço de um produto que saiu do carrinho sai junto.
-  const kept = items.filter((item) => !item.service || !item.for || items.some((other) => !other.service && other.slug === item.for));
-  if (changed.size || kept.length !== items.length) write({ ...cart, items: kept });
+  if (changed.size) write({ ...cart, items });
   return [...changed];
 }
 
@@ -187,13 +157,10 @@ export function setDelivery(patch: Partial<Delivery>) {
   write({ ...cart, delivery });
 }
 
-/** Tira do carrinho o que saiu do catálogo (produtos, e os serviços deles) e os serviços que a loja não oferece mais. */
-export function dropItems(slugs: readonly string[], services: readonly string[] = []) {
+/** Tira do carrinho os produtos que saíram do catálogo. */
+export function dropItems(slugs: readonly string[]) {
   const cart = snapshot();
-  write({
-    ...cart,
-    items: cart.items.filter((item) => (item.service ? !services.includes(item.slug) && !(item.for && slugs.includes(item.for)) : !slugs.includes(item.slug))),
-  });
+  write({ ...cart, items: cart.items.filter((item) => !slugs.includes(item.slug)) });
 }
 
 /** Esvazia os produtos e a observação; o endereço fica salvo para a próxima compra. */

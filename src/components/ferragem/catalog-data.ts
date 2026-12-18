@@ -216,7 +216,7 @@ export type Product = {
    * O combo tem preço próprio; o estoque vem dos itens (quantos combos dá para montar) e a venda dá baixa em cada item.
    */
   combo?: ComboPart[];
-  /** Serviços (slugs) que o cliente pode incluir junto com este produto, como a instalação. */
+  /** Serviços (slugs) anunciados na página deste produto, como a instalação. */
   services?: string[];
   /**
    * Saldo em estoque. Todo produto é controlado pelo Estoque do painel: sem saldo lançado, vale 0.
@@ -250,7 +250,7 @@ export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, li
 
 /**
  * Serviço oferecido pela loja (instalação de chuveiro, instalação hidráulica…), com preço único por serviço.
- * Não tem estoque. O cliente inclui junto com o produto, na página dele; vai no pedido como uma linha à parte.
+ * Não tem estoque nem entra no carrinho: o cliente pede pelo WhatsApp. No pedido, só se a loja lançar pelo painel.
  */
 export type Service = {
   slug: string;
@@ -270,12 +270,6 @@ export function serviceSku(slug: string) {
   for (const char of slug) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
   return `SV-${hash.toString(36).toUpperCase()}`;
 }
-
-/** O serviço como linha de pedido, com o mesmo formato de um produto: sem frete, sem estoque, mesmo preço à vista e no cartão. */
-export const serviceAsProduct = (service: Service): Product => ({
-  slug: service.slug, name: service.name, brand: "", category: "", sku: serviceSku(service.slug), unit: "serviço",
-  cashPrice: service.price, cardPrice: service.price, summary: service.summary ?? "", specs: [],
-});
 
 // ---------- estoque na loja ----------
 

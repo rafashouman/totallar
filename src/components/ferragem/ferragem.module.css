@@ -3443,60 +3443,7 @@
   font-size: 0.9rem;
 }
 
-/* ——— Serviços oferecidos junto com o produto (instalação…) */
-.services {
-  display: grid;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
-}
-
-.services legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 4px;
-  font-weight: 700;
-}
-
-.serviceOption {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  min-height: 44px;
-  padding: 6px 0;
-  cursor: pointer;
-}
-
-.serviceOption input {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 2px 0 0;
-  accent-color: var(--accent);
-}
-
-.serviceOption b { white-space: nowrap; }
-
-.serviceOption small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-}
-
-.serviceTotal {
-  margin: 0;
-  font-weight: 700;
-}
-
-/* Linha de serviço e itens do combo, no carrinho e na página do produto */
-.cartDetail {
-  margin: 2px 0 0;
-  font-weight: 700;
-}
-
+/* Itens do combo, na página do produto */
 .comboList {
   margin: 0 0 14px;
   padding: 12px 14px;

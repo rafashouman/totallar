@@ -184,7 +184,7 @@ export function ComboPicker({ products, self, value, onChange, error }: {
   );
 }
 
-/** Serviços que o cliente pode incluir junto com este produto (cadastrados na aba Serviços). */
+/** Serviços anunciados na página deste produto (cadastrados na aba Serviços). */
 export function ServicesPicker({ services, value, onChange, onManage, error }: {
   services: readonly AdminService[];
   value: readonly string[];
@@ -197,7 +197,7 @@ export function ServicesPicker({ services, value, onChange, onManage, error }: {
   const toggle = (slug: string) => onChange(value.includes(slug) ? value.filter((item) => item !== slug) : [...value, slug]);
   return (
     <fieldset className={g.picker}>
-      <legend>Serviços junto com o produto (opcional)</legend>
+      <legend>Serviços para este produto (opcional)</legend>
       {services.length === 0 && gone.length === 0 && <small>Nenhum serviço cadastrado ainda.</small>}
       <div className={g.chips} role="group" aria-label="Serviços oferecidos com este produto">
         {services.map((service) => (
@@ -212,7 +212,7 @@ export function ServicesPicker({ services, value, onChange, onManage, error }: {
       <div className={g.addRow}>
         <button type="button" className={g.ghost} onClick={onManage}>Criar ou editar serviços</button>
       </div>
-      <small>Na página do produto, o cliente marca o serviço e ele entra no carrinho junto, com uma unidade para cada produto.</small>
+      <small>A página do produto mostra o aviso “Precisa instalar?” com link para o serviço, e o produto aparece em “Produtos relacionados” na página do serviço.</small>
       {error}
     </fieldset>
   );

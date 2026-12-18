@@ -16,6 +16,7 @@ import { ProductArt } from "@/components/ferragem/ProductArt";
 import { ProductGallery } from "@/components/ferragem/ProductGallery";
 import { ProductRow } from "@/components/ferragem/ProductRow";
 import { weightInput } from "@/components/ferragem/product-form";
+import { ServiceCallout } from "@/components/ferragem/ServiceCallout";
 import { SharePanel } from "@/components/ferragem/SharePanel";
 import { goesWith, similarTo } from "@/components/ferragem/suggestions";
 import s from "@/components/ferragem/ferragem.module.css";
@@ -161,7 +162,7 @@ export default async function ProductPage({ params }: Props) {
               </>
             ) : (
               <>
-                <ProductBuy key={product.slug} product={product} services={services}>
+                <ProductBuy key={product.slug} product={product}>
                   <p className={s.payHint}><CreditCard size={16} aria-hidden="true" /><span>Parcelado na maquininha, na entrega ou na loja. Pelo link de pagamento que a loja envia, só em 1x no cartão.</span></p>
                   {product.heavy && (
                     <p className={s.heavyNote}>
@@ -173,6 +174,8 @@ export default async function ProductPage({ params }: Props) {
                 <DeliveryCheck heavy={Boolean(product.heavy)} />
               </>
             )}
+
+            <ServiceCallout services={services} />
 
             <a className={s.ask} href={storeWhatsApp(askMessage)} target="_blank" rel="noopener noreferrer">
               <MessageCircle size={18} aria-hidden="true" />Tirar dúvida sobre este produto

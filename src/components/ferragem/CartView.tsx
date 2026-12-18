@@ -2,17 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, CircleCheckBig, LocateFixed, MapPin, MessageCircle, Store, Truck, UserRound, Weight, Wrench } from "lucide-react";
+import { Check, CircleCheckBig, LocateFixed, MapPin, MessageCircle, Store, Truck, UserRound, Weight } from "lucide-react";
 import { minhaConta } from "@/app/actions/conta";
 import { loadCart, sendFerragemOrder } from "@/app/actions/ferragemPedidos";
 import { AddressFields } from "./AddressFields";
 import { accountHint } from "./account-hint";
 import {
-  MAX_QTY, STORE, cartInstallmentLimit, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, serviceAsProduct, stockLimit, storeWhatsApp,
-  type Product, type Service,
+  STORE, cartInstallmentLimit, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, stockLimit, storeWhatsApp,
+  type Product,
 } from "./catalog-data";
 import {
-  ADDRESS_MAX, NOTE_MAX, clearCart, currentDelivery, currentItems, dropItems, fitToStock, lineKey, setDelivery, setNote, setPay, setQuantity, useCart, useHydrated,
+  ADDRESS_MAX, NOTE_MAX, clearCart, currentDelivery, dropItems, fitToStock, setDelivery, setNote, setPay, setQuantity, useCart, useHydrated,
 } from "./cart-store";
 import type { DeliveryQuote } from "./delivery";
 import { PaymentChoice } from "./PaymentChoice";
@@ -34,22 +34,15 @@ export function CartView() {
   const [done, setDone] = useState<{ code?: string; url: string; error?: string; opened: boolean } | null>(null);
   const attempt = useRef<{ id: string; key: string } | null>(null);
   const [catalog, setCatalog] = useState<Map<string, Product> | null>(null);
-  const [services, setServices] = useState<Map<string, Service>>(new Map());
   const [suggestions, setSuggestions] = useState<Product[]>([]);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [quote, setQuote] = useState<DeliveryQuote | null>(null);
   const [changes, setChanges] = useState<string[]>([]);
-  const slugs = [...new Set(items.filter((item) => !item.service).map((item) => item.slug))].join(",");
-  // Serviço vira uma linha com o mesmo formato de produto (preço único, sem frete), dizendo para qual produto é.
+  const slugs = [...new Set(items.map((item) => item.slug))].join(",");
   const lines = items.flatMap((item) => {
-    if (item.service) {
-      const service = services.get(item.slug);
-      const forProduct = item.for ? catalog?.get(item.for) : undefined;
-      return service && catalog ? [{ product: serviceAsProduct(service), qty: item.qty, key: lineKey(item), service: true, detail: forProduct ? `para ${forProduct.name}` : "" }] : [];
-    }
     const product = catalog?.get(item.slug);
-    return product ? [{ product, qty: item.qty, key: lineKey(item), service: false, detail: "" }] : [];
+    return product ? [{ product, qty: item.qty }] : [];
   });
 
   // Preço e disponibilidade de agora. Roda de novo quando entra ou sai um produto.
@@ -61,18 +54,13 @@ export function CartView() {
       .then((result) => {
         if (!alive) return;
         const found = new Map(result.products.map((product) => [product.slug, product]));
-        const offered = new Map(result.services.map((service) => [service.slug, service]));
         setCatalog(found);
-        setServices(offered);
         setSuggestions(result.suggestions);
         setFailed(false);
         const notes: string[] = [];
         const gone = wanted.filter((slug) => !found.has(slug));
         if (gone.length) notes.push(gone.length === 1 ? "Um produto saiu do catálogo e foi tirado do seu carrinho." : `${gone.length} produtos saíram do catálogo e foram tirados do seu carrinho.`);
-        // Serviço que a loja deixou de oferecer sai do carrinho.
-        const ended = [...new Set(currentItems().filter((item) => item.service && !offered.has(item.slug)).map((item) => item.slug))];
-        if (ended.length) notes.push(ended.length === 1 ? "Um serviço não está mais disponível e foi tirado do seu carrinho." : `${ended.length} serviços não estão mais disponíveis e foram tirados do seu carrinho.`);
-        if (gone.length || ended.length) dropItems(gone, ended);
+        if (gone.length) dropItems(gone);
         // Estoque de agora: tira o que ficou indisponível e corta o que passa do saldo.
         const changed = fitToStock((slug) => {
           const product = found.get(slug);
@@ -166,10 +154,9 @@ export function CartView() {
   const heavy = lines.filter((line) => line.product.heavy);
   const freight = freightFor(lines, delivery.mode);
   const cashItems = lines.reduce((sum, line) => sum + line.product.cashPrice * line.qty, 0);
-  const serviceTotal = lines.reduce((sum, line) => sum + (line.service ? line.product.cashPrice * line.qty : 0), 0);
   const cashTotal = cashItems + freight;
   const cardTotal = lines.reduce((sum, line) => sum + line.product.cardPrice * line.qty, 0) + freight;
-  const units = lines.reduce((sum, line) => sum + (line.service ? 0 : line.qty), 0);
+  const units = lines.reduce((sum, line) => sum + line.qty, 0);
   const installmentLimit = cartInstallmentLimit(lines);
   const plan = readPlan(pay, cardTotal, installmentLimit);
   const errors = deliveryErrors(delivery);
@@ -246,25 +233,24 @@ export function CartView() {
 
       <div className={s.cart}>
         <ul className={s.cartList}>
-          {lines.map(({ product, qty, key, service, detail }) => (
-            <li key={key} className={s.cartItem}>
+          {lines.map(({ product, qty }) => (
+            <li key={product.slug} className={s.cartItem}>
               <div className={s.cartThumb} aria-hidden="true">
-                {service ? <Wrench size={32} /> : <ProductArt product={product} />}
+                <ProductArt product={product} />
               </div>
               <div className={s.cartInfo}>
-                <h2>{service ? product.name : <Link href={productPath(product)}>{product.name}</Link>}</h2>
-                {detail && <p className={s.cartDetail}>{detail}</p>}
-                <p>{service ? `Serviço · ${money(product.cashPrice)} cada` : `Cód. ${product.sku} · ${money(product.cashPrice)} à vista por ${product.unit}`}</p>
+                <h2><Link href={productPath(product)}>{product.name}</Link></h2>
+                <p>Cód. {product.sku} · {money(product.cashPrice)} à vista por {product.unit}</p>
                 {product.heavy && (
                   <p className={s.heavyTag}><Weight size={14} aria-hidden="true" />Produto pesado: tem frete na entrega</p>
                 )}
                 <div className={s.cartRow}>
                   <QuantityStepper
                     qty={qty}
-                    name={detail ? `${product.name} (${detail})` : product.name}
+                    name={product.name}
                     removable
-                    max={service ? MAX_QTY : stockLimit(product)}
-                    onChange={(next) => setQuantity(key, next, service ? MAX_QTY : stockLimit(product))}
+                    max={stockLimit(product)}
+                    onChange={(next) => setQuantity(product.slug, next, stockLimit(product))}
                   />
                   <strong>{money(product.cashPrice * qty)}</strong>
                 </div>
@@ -385,14 +371,8 @@ export function CartView() {
           <dl aria-live="polite">
             <div>
               <dt>{units === 1 ? "1 unidade" : `${units} unidades`}, à vista no Pix</dt>
-              <dd>{money(cashItems - serviceTotal)}</dd>
+              <dd>{money(cashItems)}</dd>
             </div>
-            {serviceTotal > 0 && (
-              <div>
-                <dt>Serviços</dt>
-                <dd>{money(serviceTotal)}</dd>
-              </div>
-            )}
             {delivery.mode === "entrega" && (
               <div>
                 <dt>Frete{heavy.length ? ` (${heavy.map((line) => line.product.name).join(", ")})` : ""}</dt>

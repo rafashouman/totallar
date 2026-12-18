@@ -136,3 +136,10 @@
 .comboParts input { width: 72px; font: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid var(--g-line); border-radius: 6px; background: var(--bg-2); color: inherit; min-height: 44px; }
 .comboParts button { min-height: 44px; }
 
+
+/* Nome do serviço com o ícone da página de serviços */
+.table tbody th b.serviceName { display: flex; align-items: center; gap: 8px; }
+.table tbody th b.serviceName svg { flex: none; color: var(--g-accent); }
+
+/* Prévia do texto de uma página */
+.pagePreview { margin: 16px 0; padding: 16px; border: 1px dashed var(--line-2); border-radius: 6px; }

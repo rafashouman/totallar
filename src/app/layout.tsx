@@ -8,6 +8,7 @@ import { ruaFonts } from "@/components/rua/fonts";
 import { TemplateFx } from "@/components/templates/TemplateFx";
 import { getCatalog } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
+import { getPages } from "@/lib/store-pages";
 import { THEME_SCRIPT } from "@/components/ferragem/theme-store";
 import "./globals.css";
 
@@ -23,7 +24,9 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [categories, products] = await Promise.all([getCategories(), getCatalog()]);
+  const [categories, products, pages] = await Promise.all([getCategories(), getCatalog(), getPages()]);
+  // Páginas criadas no painel: só o link vai para o cabeçalho e o rodapé, não o texto.
+  const links = (where: "menu" | "footer") => pages.filter((page) => page[where]).map(({ slug, title }) => ({ slug, title }));
   const menu = menuTree(categories, products);
   return (
     // O script do <head> põe data-theme antes da hidratação: o React não deve reclamar dessa diferença.
@@ -36,10 +39,10 @@ export default async function RootLayout({
           <div id="ferragem-root" className={`${s.page} ${ruaFonts}`}>
             <TemplateFx rootId="ferragem-root" />
             <Suspense fallback={null}>
-              <StoreHeader categories={menu} />
+              <StoreHeader categories={menu} pages={links("menu")} />
             </Suspense>
             <main id={DEMO_CONTENT_ID}>{children}</main>
-            <StoreFooter />
+            <StoreFooter pages={links("footer")} />
           </div>
         </DemoShell>
       </body>
