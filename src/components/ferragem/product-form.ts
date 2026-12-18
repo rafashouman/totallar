@@ -78,8 +78,11 @@ export function parseMoney(value: string): number | null | "erro" {
 
 export const moneyInput = (cents?: number) => (cents ? (cents / 100).toFixed(2).replace(".", ",") : "");
 
-export function slugify(text: string) {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/["']/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+export const slugify = (text: string) => nameKey(text).slice(0, 80);
+
+/** O mesmo texto do slug, sem cortar: serve para comparar nomes longos. */
+export function nameKey(text: string) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/["']/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
 /** "1,5" kg → 1500 g. Vazio → null. */

@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { deleteFerragemCategory, moveFerragemCategory, saveFerragemCategory } from "@/app/actions/ferragemCategorias";
 import g from "@/components/gestao/gestao.module.css";
 import { QUICK_LIMIT, STORE, departments, inMenu, isIn, subcategoriesOf, type Category } from "./catalog-data";
-import { CATEGORY_LIMITS, ICON_KEYS, ICON_LABELS, fromCategoryInput, toCategoryInput, type CategoryErrors, type CategoryInput } from "./category-form";
+import { ICON_KEYS, ICON_LABELS, fromCategoryInput, toCategoryInput, type CategoryErrors, type CategoryInput } from "./category-form";
 import type { AdminProduct } from "./product-form";
 import { CategoryIcon } from "./ProductArt";
 
@@ -171,7 +171,7 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
               : `Editar · ${list.find((category) => category.slug === editing.input.slug)?.name ?? editing.input.name}`}
           </h3>
           <div className={g.formGrid}>
-            <label>Nome<input value={editing.input.name} maxLength={CATEGORY_LIMITS.name} required onChange={(e) => update("name", e.target.value)} placeholder={isSub ? "Ex.: Chaves de fenda" : "Ex.: Ferramentas manuais"} />{err("name")}{err("slug")}</label>
+            <label>Nome<input value={editing.input.name} required onChange={(e) => update("name", e.target.value)} placeholder={isSub ? "Ex.: Chaves de fenda" : "Ex.: Ferramentas manuais"} />{err("name")}{err("slug")}</label>
             <label>Fica em
               <select value={editing.input.parent} disabled={hasChildren} onChange={(e) => update("parent", e.target.value)}>
                 <option value="">Nenhum (é um departamento)</option>
@@ -183,7 +183,7 @@ export function CategoriasAdmin({ categories, products, reload, onExpired }: {
             </label>
             {!isSub && (
               <>
-                <label>Nome curto no menu (opcional)<input value={editing.input.short} maxLength={CATEGORY_LIMITS.short} onChange={(e) => update("short", e.target.value)} placeholder="Ex.: Manuais" /><small>Sem ele, o menu mostra o nome.</small></label>
+                <label>Nome curto no menu (opcional)<input value={editing.input.short} onChange={(e) => update("short", e.target.value)} placeholder="Ex.: Manuais" /><small>Sem ele, o menu mostra o nome.</small></label>
                 <label>Ícone da lista
                   <select value={editing.input.icon} onChange={(e) => update("icon", e.target.value)}>
                     {ICON_KEYS.map((icon) => <option key={icon} value={icon}>{ICON_LABELS[icon]}</option>)}

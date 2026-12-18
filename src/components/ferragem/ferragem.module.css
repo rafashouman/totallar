@@ -433,7 +433,8 @@
   letter-spacing: 0.02em;
   text-transform: uppercase;
   text-decoration: none;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
   transition: color 0.2s, border-color 0.2s, background 0.2s;
 }
 
@@ -451,7 +452,10 @@
 /* Departamento com subcategorias: link + setinha formam um botão só; a lista abre embaixo. */
 .catNav { position: relative; }
 
-.catItem { display: flex; flex: none; }
+/* Nome de categoria não tem limite: o que passar da largura quebra em linhas. */
+.catItem { display: flex; flex: none; max-width: 100%; }
+.catLink svg, .catToggle { flex: none; }
+.catMenu a, .catTileName, .catHero .title, .crumbs li, .subFilters button { overflow-wrap: anywhere; }
 
 .catItem[data-has-subs] > .catLink {
   border-top-right-radius: 0;

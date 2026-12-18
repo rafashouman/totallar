@@ -3,7 +3,7 @@
  * Aceita ponto e vírgula, vírgula ou tabulação; nomes de coluna em português, com ou sem acento.
  */
 import { categoryNames, departments, isCombo, type Category } from "./catalog-data";
-import { fromInput, moneyInput, replaceMainPhoto, slugify, toInput, weightInput, type AdminProduct, type FieldErrors, type ProductInput, type StoredProduct } from "./product-form";
+import { fromInput, moneyInput, nameKey, replaceMainPhoto, slugify, toInput, weightInput, type AdminProduct, type FieldErrors, type ProductInput, type StoredProduct } from "./product-form";
 
 export const CSV_MAX_ROWS = 3000;
 export const CSV_CHUNK = 150;
@@ -44,14 +44,14 @@ const BY_HEADER = new Map(COLUMNS.flatMap((column) => [column.header, ...(column
 function categoryLookup(list: readonly Category[]) {
   const map = new Map<string, Category>();
   for (const category of list) {
-    for (const name of [category.slug, slugify(category.name), category.short ? slugify(category.short) : ""]) {
+    for (const name of [category.slug, nameKey(category.name), category.short ? nameKey(category.short) : ""]) {
       // Departamento ganha da subcategoria de mesmo nome.
       if (name && (!map.has(name) || !category.parent)) map.set(name, category);
     }
   }
   return (text: string, parent?: string) => {
-    const key = slugify(text);
-    if (parent) return list.find((category) => category.parent === parent && [category.slug, slugify(category.name)].includes(key));
+    const key = nameKey(text);
+    if (parent) return list.find((category) => category.parent === parent && [category.slug, nameKey(category.name)].includes(key));
     return map.get(key);
   };
 }
