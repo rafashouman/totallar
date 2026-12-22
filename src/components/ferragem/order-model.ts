@@ -1,5 +1,5 @@
 /** Pedido e venda como o painel e a conta do cliente veem. Sem dependência de navegador nem de servidor. */
-import { MAX_QTY, STORE, readPlan, type ComboPart, type PayPlan } from "./catalog-data";
+import { MAX_QTY, STORE, readPlan, stockKeyOf, type ComboPart, type PayPlan } from "./catalog-data";
 import type { OrderMode, OrderStatus } from "./order-status";
 
 export const PAYMENT_METHODS = ["pix", "dinheiro", "debito", "credito", "outro"] as const;
@@ -12,13 +12,17 @@ export const usesCardPrice = (method: PaymentMethod) => method === "credito";
 
 /**
  * Item do pedido. `parts`: é um combo, e a baixa no estoque sai de cada item (quantidade por combo).
- * `service`: é um serviço (instalação…), sem estoque. Sem os dois, a baixa sai do próprio código.
+ * `service`: é um serviço (instalação…), sem estoque. `option`: a opção da variação do produto, e a baixa sai
+ * do saldo dela ("código.opção"). Sem nenhum dos três, a baixa sai do próprio código.
  */
-export type OrderItem = { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice: number; heavy: boolean; parts?: ComboPart[]; service?: true };
+export type OrderItem = { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice: number; heavy: boolean; parts?: ComboPart[]; service?: true; option?: string };
 
-/** O que o item tira do estoque, por unidade vendida. Serviço não tira nada. */
-export const stockOfItem = (item: Pick<OrderItem, "sku" | "parts" | "service">): ComboPart[] =>
-  item.service ? [] : item.parts?.length ? item.parts : item.sku ? [{ sku: item.sku, qty: 1 }] : [];
+/** O que o item tira do estoque, por unidade vendida (chaves do Estoque). Serviço não tira nada. */
+export const stockOfItem = (item: Pick<OrderItem, "sku" | "parts" | "service" | "option">): ComboPart[] =>
+  item.service ? [] : item.parts?.length ? item.parts : item.sku ? [{ sku: stockKeyOf(item.sku, item.option), qty: 1 }] : [];
+
+/** Opção gravada no pedido (ou enviada pelo painel). Inválida vira vazio. */
+export const readOption = (value: unknown) => (typeof value === "string" && value.trim() && value.length <= 30 ? value : undefined);
 
 /** Lê os itens do combo gravados no pedido (ou enviados pelo painel). Inválido vira lista vazia. */
 export function readParts(value: unknown): ComboPart[] {
@@ -122,16 +126,17 @@ export function parseDraft(raw: unknown): { draft: OrderDraft | null; error: str
   const items: OrderItem[] = [];
   for (const entry of r.items) {
     const i = (entry ?? {}) as Record<string, unknown>;
-    const name = text(i.name, 120);
+    const name = text(i.name, 160);
     const qty = Number(i.qty);
     const cashPrice = cents(i.cashPrice);
     const cardPrice = cents(i.cardPrice);
     if (!name || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return fail(`Confira a quantidade de ${name || "um dos produtos"}.`);
     if (cashPrice === null || cardPrice === null) return fail(`Confira o preço de ${name}.`);
     const parts = i.service ? [] : readParts(i.parts);
+    const option = i.service || parts.length ? undefined : readOption(i.option);
     items.push({
       slug: text(i.slug, 80), sku: text(i.sku, 20), name, qty, cashPrice, cardPrice, heavy: Boolean(i.heavy),
-      ...(parts.length ? { parts } : {}), ...(i.service ? { service: true as const } : {}),
+      ...(parts.length ? { parts } : {}), ...(i.service ? { service: true as const } : {}), ...(option ? { option } : {}),
     });
   }
   const freight = cents(r.freight);

@@ -2,11 +2,11 @@
  * Cadastro de produtos pelo lojista: regras do formulário, valendo no navegador e no servidor.
  * O servidor sempre revalida: o navegador só ajuda a mostrar o erro antes de enviar.
  */
-import { STORE, productPhotos, type Category, type ComboPart, type Product } from "./catalog-data";
+import { STORE, optionKey, productPhotos, type Category, type ComboPart, type Product, type VariationOption } from "./catalog-data";
 
 export const LIMITS = {
   name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99,
-  moreCategories: 10, together: 8, comboParts: 10, comboQty: 99, services: 10,
+  moreCategories: 10, together: 8, comboParts: 10, comboQty: 99, services: 10, options: 30, optionText: 30,
 } as const;
 
 /** Código do produto (SKU): de 1 a 11 letras sem acento e números. */
@@ -59,7 +59,16 @@ export type ProductInput = {
   combo: ComboPart[];
   /** Serviços (slugs) anunciados na página deste produto. */
   services: string[];
+  /**
+   * Variação do produto (uma só): o nome do tipo e as opções marcadas, cada uma com o preço em texto.
+   * `null` = sem variação, vale o preço do produto. Com variação, o preço do produto vem da opção mais barata.
+   */
+  variation: VariationInput | null;
 };
+
+/** Preço de uma opção, em texto, como os preços do produto. */
+export type OptionInput = { option: string; cash: string; card: string; list: string };
+export type VariationInput = { name: string; options: OptionInput[] };
 
 /** Foto que vem com o site (/images/…) ou enviada pelo painel (/fotos/…). */
 export const IMAGE_PATH = /^\/(images\/[\w./-]+\.(webp|png|jpe?g)|fotos\/[a-f0-9]{24}\.webp)$/i;
@@ -123,6 +132,12 @@ export function toInput(product?: StoredProduct): ProductInput {
     together: product?.together ?? [],
     combo: (product?.combo ?? []).map((part) => ({ ...part })),
     services: product?.services ?? [],
+    variation: product?.variation
+      ? {
+          name: product.variation.name,
+          options: product.variation.options.map((item) => ({ option: item.option, cash: moneyInput(item.cashPrice), card: moneyInput(item.cardPrice), list: moneyInput(item.listPrice) })),
+        }
+      : null,
   };
 }
 
@@ -184,13 +199,26 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
   const cost = parseMoney(raw.costPrice ?? "");
   if (cost === "erro") errors.costPrice = "Preço de custo inválido.";
 
-  const cash = parseMoney(raw.cashPrice ?? "");
-  const card = parseMoney(raw.cardPrice ?? "");
-  const list = parseMoney(raw.listPrice ?? "");
-  const prices = checkPrices(cash, card, list);
-  if (prices.cash) errors.cashPrice = prices.cash;
-  if (prices.card) errors.cardPrice = prices.card;
-  if (prices.list) errors.listPrice = prices.list;
+  // Variação: cada opção marcada tem preço próprio; o preço do produto passa a ser o da opção mais barata.
+  const variation = readVariation(raw.variation);
+  if (variation.error) errors.variation = variation.error;
+  let cash: Parsed = null;
+  let card: Parsed = null;
+  let list: Parsed = null;
+  if (variation.value) {
+    const cheapest = variation.value.options.reduce((min, item) => (item.cashPrice < min.cashPrice ? item : min));
+    cash = cheapest.cashPrice;
+    card = cheapest.cardPrice;
+    list = cheapest.listPrice ?? null;
+  } else if (!raw.variation) {
+    cash = parseMoney(raw.cashPrice ?? "");
+    card = parseMoney(raw.cardPrice ?? "");
+    list = parseMoney(raw.listPrice ?? "");
+    const prices = checkPrices(cash, card, list);
+    if (prices.cash) errors.cashPrice = prices.cash;
+    if (prices.card) errors.cardPrice = prices.card;
+    if (prices.list) errors.listPrice = prices.list;
+  }
   // Vazio = máximo possível. O limite só diminui as parcelas; a parcela mínima continua valendo.
   const installmentsText = line(raw.installments, 3).replace(/x$/i, "");
   const installments = installmentsText ? Number(installmentsText) : null;
@@ -231,7 +259,8 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
     if (same) same.qty = Math.min(LIMITS.comboQty, same.qty + qty);
     else combo.push({ sku: code, qty });
   }
-  if (!errors.combo && combo.length > LIMITS.comboParts) errors.combo = `No máximo ${LIMITS.comboParts} produtos por combo.`;
+  if (!errors.combo && combo.length && raw.variation) errors.combo = "Combo não tem variação: tire a variação ou os itens do combo.";
+  else if (!errors.combo && combo.length > LIMITS.comboParts) errors.combo = `No máximo ${LIMITS.comboParts} produtos por combo.`;
   else if (!errors.combo && combo.length === 1 && combo[0].qty === 1) errors.combo = "O combo precisa de pelo menos dois itens (ou mais de uma unidade do mesmo).";
 
   const services = [...new Set((Array.isArray(raw.services) ? raw.services : []).map((item) => line(item, 60)).filter(Boolean))];
@@ -261,7 +290,38 @@ export function fromInput(raw: Partial<ProductInput>, categories: readonly Categ
       ...(together.length ? { together } : {}),
       ...(combo.length ? { combo } : {}),
       ...(services.length ? { services } : {}),
+      ...(variation.value ? { variation: variation.value } : {}),
     },
     errors,
   };
+}
+
+/**
+ * Confere a variação do formulário: nome, opções sem repetir (nem no Estoque, onde "110 V" e "110v" seriam a mesma
+ * linha) e o preço de cada opção. Sem variação, `value` fica vazio e não há erro.
+ */
+function readVariation(raw: unknown): { value?: { name: string; options: VariationOption[] }; error?: string } {
+  if (!raw || typeof raw !== "object") return {};
+  const r = raw as Partial<VariationInput>;
+  const name = line(r.name, LIMITS.optionText);
+  if (!name) return { error: "Escolha a variação de novo." };
+  const options: VariationOption[] = [];
+  const keys = new Map<string, string>();
+  for (const item of Array.isArray(r.options) ? r.options : []) {
+    const option = line(item?.option, LIMITS.optionText);
+    if (!option || options.some((other) => other.option === option)) continue;
+    const twin = keys.get(optionKey(option));
+    if (twin) return { error: `"${twin}" e "${option}" ficam iguais no Estoque. Deixe só uma das duas.` };
+    keys.set(optionKey(option), option);
+    const cash = parseMoney(typeof item.cash === "string" ? item.cash : "");
+    const card = parseMoney(typeof item.card === "string" ? item.card : "");
+    const list = parseMoney(typeof item.list === "string" ? item.list : "");
+    const check = checkPrices(cash, card, list);
+    const problem = check.cash ?? check.card ?? check.list;
+    if (problem) return { error: `${option}: ${problem}` };
+    options.push({ option, cashPrice: cash as number, cardPrice: card as number, ...(typeof list === "number" ? { listPrice: list } : {}) });
+  }
+  if (!options.length) return { error: `Marque as opções de ${name} que este produto tem, ou tire a variação.` };
+  if (options.length > LIMITS.options) return { error: `No máximo ${LIMITS.options} opções.` };
+  return { value: { name, options } };
 }

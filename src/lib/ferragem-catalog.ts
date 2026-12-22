@@ -3,7 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { Binary } from "mongodb";
 import { revalidateTag, unstable_cache } from "next/cache";
-import { comboStock, isCombo, productPhotos, toCard, type Product } from "@/components/ferragem/catalog-data";
+import { comboStock, productPhotos, stockKeyOf, stockKeysOf, toCard, variationOf, type Product } from "@/components/ferragem/catalog-data";
 import { replaceMainPhoto, type AdminProduct, type StoredProduct } from "@/components/ferragem/product-form";
 import { transferStock } from "@/lib/gestao-stock";
 import { getDb } from "@/lib/mongodb";
@@ -20,7 +20,7 @@ export const STOCK_TAG = "ferragem-estoque";
 export const STOCK_BASE = "ferragem";
 const COLLECTION = "ferragem_produtos";
 const PHOTOS = "ferragem_fotos";
-const OPTIONAL = ["subcategory", "listPrice", "installments", "badge", "image", "images", "heavy", "description", "barcode", "weight", "costPrice", "moreCategories", "together", "combo", "services"] as const;
+const OPTIONAL = ["subcategory", "listPrice", "installments", "badge", "image", "images", "heavy", "description", "barcode", "weight", "costPrice", "moreCategories", "together", "combo", "services", "variation"] as const;
 
 type ProductDoc = Omit<StoredProduct, "slug"> & { _id: string; active: boolean; position: number; updatedAt: Date };
 
@@ -34,7 +34,7 @@ const toProduct = (doc: ProductDoc): Product => {
 const collection = async () => (await getDb()).collection<ProductDoc>(COLLECTION);
 const stockLevels = async () => (await getDb()).collection<{ _id: string; qty: number }>(`${STOCK_BASE}_estoque`);
 
-/** Saldo por código de produto. */
+/** Saldo por chave de estoque (código do produto, ou "código.opção" no produto com variação). */
 async function stockBySku(keys?: readonly string[]): Promise<Record<string, number>> {
   const docs = await (await stockLevels()).find(keys ? { _id: { $in: [...keys] } } : {}, { projection: { qty: 1 } }).toArray();
   return Object.fromEntries(docs.map((doc) => [doc._id, Math.max(0, Number(doc.qty) || 0)]));
@@ -60,10 +60,15 @@ async function storeStock(): Promise<Record<string, number> | null> {
 /**
  * Todo produto tem estoque controlado: sem saldo lançado, vale 0 (indisponível até a loja dar entrada).
  * O combo não tem saldo próprio: vale quantos combos dá para montar com o saldo dos itens.
+ * Com variação, cada opção tem saldo próprio (`optionStock`) e `stock` é a soma delas.
  */
 function withStock<T extends Product>(product: T, stock: Record<string, number> | null): T {
   if (!stock) return product;
-  return { ...product, stock: product.combo?.length ? comboStock(product.combo, stock) : stock[product.sku] ?? 0 };
+  if (product.combo?.length) return { ...product, stock: comboStock(product.combo, stock) };
+  const variation = variationOf(product);
+  if (!variation) return { ...product, stock: stock[product.sku] ?? 0 };
+  const optionStock = Object.fromEntries(variation.options.map(({ option }) => [option, stock[stockKeyOf(product.sku, option)] ?? 0]));
+  return { ...product, stock: Object.values(optionStock).reduce((sum, qty) => sum + qty, 0), optionStock };
 }
 
 /**
@@ -84,40 +89,27 @@ export async function ensureStockRecords(keys: readonly string[]) {
   refreshStoreStock();
 }
 
-// ---------- fim das variações ----------
-
-/** Marca no `ferragem_config`: as variações antigas já foram desfeitas. */
-const NO_VARIATIONS = "variacoes-removidas";
-let unwound: Promise<void> | null = null;
-
 /**
- * Os produtos deixaram de ter variações. Uma vez só: o saldo que estava separado por opção ("código.opção") volta para
- * o código do produto e o campo `variations` sai do cadastro. O preço do produto já era o da opção mais barata e fica.
- * Roda no primeiro acesso depois da publicação; se falhar, tenta de novo no próximo.
+ * Depois de salvar: cria as chaves de estoque do produto e, se ele ganhou ou perdeu a variação (ou trocou de tipo),
+ * leva o saldo das chaves que saíram para a primeira chave nova. Assim nenhum saldo some.
+ * Opção tirada de uma variação que continua: o saldo dela também vai para a primeira opção.
  */
-export function unwindVariations() {
-  unwound ??= (async () => {
-    const db = await getDb();
-    const config = db.collection<{ _id: string; value: unknown; updatedAt: Date }>("ferragem_config");
-    if (await config.findOne({ _id: NO_VARIATIONS }, { projection: { _id: 1 } })) return;
-    const products = await collection();
-    const docs = await products.find({ variations: { $exists: true } } as never, { projection: { sku: 1 } }).toArray();
-    const optionKeys = await stockLevels().then((levels) => levels.find({ _id: /\./ }, { projection: { _id: 1 } }).toArray());
-    for (const doc of docs) {
-      const keys = optionKeys.map((item) => item._id).filter((key) => key.startsWith(`${doc.sku}.`));
-      if (keys.length) {
-        await transferStock(STOCK_BASE, keys, doc.sku, "Variações removidas: saldo das opções voltou para o produto");
-        await (await stockLevels()).deleteMany({ _id: { $in: keys }, qty: 0 });
-      }
-    }
-    // Sem revalidar aqui (pode rodar durante a renderização): o cache da loja vence em 60 s e o campo antigo já não é lido.
-    if (docs.length) await products.updateMany({ variations: { $exists: true } } as never, { $unset: { variations: "" } } as never);
-    await config.updateOne({ _id: NO_VARIATIONS }, { $set: { value: true, updatedAt: new Date() } }, { upsert: true });
-  })().catch((error) => {
-    unwound = null;
-    console.error("Could not remove the old product variations.", error);
-  });
-  return unwound;
+export async function settleStockKeys(product: Pick<Product, "sku" | "combo" | "variation">, before?: Pick<Product, "sku" | "combo" | "variation">) {
+  const keys = stockKeysOf(product).map((item) => item.key);
+  if (!keys.length) return;
+  await ensureStockRecords(keys);
+  if (!before) return;
+  const fresh = new Set(keys);
+  const old = stockKeysOf(before).map((item) => item.key).filter((key) => !fresh.has(key));
+  if (!old.length) return;
+  const name = variationOf(product)?.name;
+  const reason = !name ? "Variação tirada: saldo das opções voltou para o produto"
+    : !variationOf(before) ? `Estoque separado por ${name}: saldo do produto foi para a primeira opção`
+    : `Opções de ${name} mudaram: saldo das opções tiradas foi para a primeira opção`;
+  await transferStock(STOCK_BASE, old, keys[0], reason);
+  // Linha zerada que não é mais de nenhum produto sai do Estoque.
+  await (await stockLevels()).deleteMany({ _id: { $in: old }, qty: 0 });
+  refreshStoreStock();
 }
 
 // Cada item do cache do Next cabe em 2 MB: a lista vai sem ficha técnica e textos longos; a página do produto lê o dela.
@@ -135,7 +127,6 @@ const readCatalog = unstable_cache(
 /** Produtos ativos, na ordem do painel, sem ficha técnica. Nunca falha: sem banco, devolve lista vazia. */
 export async function getCatalog(): Promise<Product[]> {
   try {
-    await unwindVariations();
     const [products, stock] = await Promise.all([readCatalog(), storeStock()]);
     return products.map((product) => withStock(product, stock));
   } catch {
@@ -156,7 +147,6 @@ const readProduct = unstable_cache(
 export async function getCatalogProduct(slug: string): Promise<Product | undefined> {
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return undefined;
   try {
-    await unwindVariations();
     const [product, stock] = await Promise.all([readProduct(slug), storeStock()]);
     return product ? withStock(product, stock) : undefined;
   } catch {
@@ -173,11 +163,11 @@ export async function listAdminProducts(): Promise<AdminProduct[]> {
   }));
 }
 
-/** Códigos com estoque próprio (todos os produtos, menos os combos): só eles aceitam entrada e saída. */
+/** Chaves de estoque do cadastro (código do produto ou de cada opção; combo não tem): só elas aceitam entrada e saída. */
 export async function adminStockKeys(): Promise<Set<string>> {
   try {
-    const docs = await (await collection()).find({}, { projection: { sku: 1, combo: 1 } }).toArray();
-    return new Set(docs.filter((doc) => !isCombo(doc)).map((doc) => doc.sku));
+    const docs = await (await collection()).find({}, { projection: { sku: 1, combo: 1, variation: 1 } }).toArray();
+    return new Set(docs.flatMap((doc) => stockKeysOf(doc).map((item) => item.key)));
   } catch {
     return new Set();
   }

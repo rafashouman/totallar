@@ -4,7 +4,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { ObjectId, type Filter, type WithId } from "mongodb";
 import { STORE, mapsLink, readPlan, type PayPlan } from "@/components/ferragem/catalog-data";
 import {
-  readParts, stockOfItem, totalsOf, usesCardPrice, type CustomerOrder, type OrderAddress, type OrderDraft, type OrderItem, type OrderOrigin, type PanelOrder, type PaymentMethod, type Sale, type SaleItem,
+  readOption, readParts, stockOfItem, totalsOf, usesCardPrice, type CustomerOrder, type OrderAddress, type OrderDraft, type OrderItem, type OrderOrigin, type PanelOrder, type PaymentMethod, type Sale, type SaleItem,
 } from "@/components/ferragem/order-model";
 import { ORDER_STATUSES, isOpen, type OrderMode, type OrderStatus } from "@/components/ferragem/order-status";
 import { STOCK_BASE, refreshStoreStock, saleDetails } from "@/lib/ferragem-catalog";
@@ -30,8 +30,11 @@ export type OrderDoc = {
   version?: number;
   origin?: OrderOrigin;
   customerId?: ObjectId;
-  /** `stockKey` só existe em pedidos da época das variações: a baixa agora sai do código (as opções voltaram para ele). */
-  items: { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice?: number; heavy?: boolean; parts?: { sku: string; qty: number }[]; service?: boolean; stockKey?: string }[];
+  /**
+   * `option`: opção da variação, que dá baixa no saldo dela. `stockKey` só existe em pedidos da primeira época das
+   * variações (antes de 11/12/2026), cujo saldo por opção voltou para o código: a baixa deles sai do código.
+   */
+  items: { slug: string; sku: string; name: string; qty: number; cashPrice: number; cardPrice?: number; heavy?: boolean; parts?: { sku: string; qty: number }[]; service?: boolean; option?: string; stockKey?: string }[];
   customer: { name: string; phone: string; email?: string };
   mode: OrderMode;
   address: (Partial<OrderAddress> & { street: string; district: string }) | null;
@@ -87,10 +90,11 @@ function itemsOf(doc: OrderDoc): OrderItem[] {
   const ratio = cash > 0 ? card / cash : 1;
   return list.map((item) => {
     const parts = item.service ? [] : readParts(item.parts);
+    const option = item.service || parts.length ? undefined : readOption(item.option);
     return {
       slug: String(item.slug ?? ""), sku: String(item.sku ?? ""), name: String(item.name), qty: Number(item.qty), cashPrice: Number(item.cashPrice),
       cardPrice: Number(item.cardPrice ?? Math.round(item.cashPrice * ratio)), heavy: Boolean(item.heavy),
-      ...(parts.length ? { parts } : {}), ...(item.service ? { service: true as const } : {}),
+      ...(parts.length ? { parts } : {}), ...(item.service ? { service: true as const } : {}), ...(option ? { option } : {}),
     };
   });
 }

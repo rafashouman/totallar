@@ -84,7 +84,7 @@ export function ContaView() {
   }
 
   function buyAgain(order: CustomerOrder) {
-    order.items.forEach((item) => { if (item.slug) addToCart(item.slug, item.qty); });
+    order.items.forEach((item) => { if (item.slug) addToCart(item.slug, item.qty, undefined, item.option); });
     router.push(cartPath);
   }
 

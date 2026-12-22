@@ -157,8 +157,8 @@ export function ProductImport({ products, categories, reload, onExpired, onExpor
                   <tr key={item.line} data-state={item.product ? undefined : "zerado"}>
                     <td>{item.line}</td>
                     <th scope="row"><b>{item.name || "sem nome"}</b><small>{item.sku || "sem código"}</small></th>
-                    <td>{item.product ? money(item.product.cashPrice) : "—"}</td>
-                    <td>{item.stock ?? "—"}</td>
+                    <td>{item.product ? `${item.product.variation ? "a partir de " : ""}${money(item.product.cashPrice)}` : "—"}</td>
+                    <td>{item.optionStock ? Object.values(item.optionStock).reduce((sum, qty) => sum + qty, 0) : item.stock ?? "—"}</td>
                     <td>{item.product ? (item.isNew ? "Cria" : "Atualiza") : <span className={g.fieldError}>{item.errors.join("; ")}</span>}</td>
                   </tr>
                 ))}

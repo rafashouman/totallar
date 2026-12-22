@@ -60,6 +60,7 @@ O que o cliente vê em casos especiais:
 | **Produto sem estoque** | Aparece como **Indisponível**, sem preço, com o botão para consultar a loja pelo WhatsApp. Não dá para pôr no carrinho |
 | **Pouco estoque** | Com 5 unidades ou menos, aparece, por exemplo, “Últimas 3 unidades em estoque”. O carrinho não aceita mais que o saldo |
 | **Combo** | Selo “Combo”, a lista do que vem nele e quanto o cliente economiza em relação aos itens separados |
+| **Produto com variação** | O card mostra “a partir de” com o menor preço e o botão **Escolher opção**. Na página, o cliente escolhe a opção (110 V, 220 V…) e vê o preço dela; opção sem saldo aparece como esgotada |
 | **Serviço** | Entra no carrinho como uma linha à parte, com uma unidade para cada produto; dá para mudar a quantidade ou tirar. Se o produto sair do carrinho, o serviço sai junto |
 
 ### Conferir e enviar
@@ -277,7 +278,23 @@ O link mostra os dados atuais do pedido: se você editar os valores depois, eles
 | **Serviços junto com o produto** | Serviços da aba **Serviços** que o cliente pode incluir na página deste produto |
 | **Compre junto** | Até 8 outros produtos sugeridos na página deste produto e no carrinho de quem levar ele. Produto indisponível ou fora da loja não aparece para o cliente |
 
-O código e o link ficam fixos depois do primeiro cadastro. Para criar um produto parecido (outra tensão, cor ou tamanho), use **Duplicar**, preencha um novo código e confira o novo link antes de salvar. Cada produto é único, com preço e estoque próprios.
+O código e o link ficam fixos depois do primeiro cadastro. Para criar um produto parecido, use **Duplicar**, preencha um novo código e confira o novo link antes de salvar.
+
+### Variações (tensão, cor, tamanho…)
+
+Quando o mesmo produto vem em opções diferentes, como um chuveiro em 110 V e 220 V, cadastre um produto só com uma **variação**. Cada produto tem no máximo uma variação, e cada opção tem **preço e estoque próprios**.
+
+1. Na aba **Produtos › Variações**, confira os tipos (Tensão, Peso, Volume, Cor…) e as opções de cada um. Crie ou edite o que faltar; dá para incluir várias opções de uma vez, separadas por vírgula.
+2. No cadastro do produto, em **Variação**, escolha o tipo e marque as opções que este produto tem.
+3. Preencha à vista, cartão e preço “de” (opcional) de cada opção. A primeira opção marcada começa com o preço do produto, e as seguintes com o da anterior: é só ajustar o que muda. Em produto novo, informe também o estoque inicial de cada opção.
+4. Toque em **Salvar na loja**.
+
+Na loja, o produto aparece com “a partir de” e o menor preço; o cliente escolhe a opção antes de pôr no carrinho, e a opção vai escrita no carrinho, no pedido e no PDF. Na aba **Estoque**, cada opção vira uma linha própria (“Chuveiro Ducha — Tensão: 220 V”), e o fechamento do pedido dá baixa no saldo da opção vendida.
+
+- Ao pôr variação num produto que já existia, o saldo dele vai para a primeira opção. Acerte as outras na aba **Estoque**.
+- Ao tirar a variação, o saldo das opções volta para o produto e o preço passa a ser o da opção mais barata. Confira o preço antes de salvar de novo.
+- Tirar uma opção de um tipo na aba **Variações** tira a opção de todos os produtos que a usam; o saldo dela vai para a primeira opção que ficou. Apagar o tipo tira a variação desses produtos.
+- Combo não tem variação, e produto com variação não entra em combo.
 
 ### Criar um combo
 
@@ -367,7 +384,9 @@ O arquivo deve ter até 3.000 linhas de produtos e 5 MB. Se for maior, divida em
 | `foto` | Caminho de uma imagem já existente no site, usada como principal (`-` apaga todas as fotos); para fotos do computador, use o envio de fotos |
 | `outras_categorias` | Outras categorias, separadas por `|`, como `Hidráulica | Jardim e casa` |
 | `compre_junto` | Códigos dos produtos sugeridos, separados por `|` |
-| `combo` | Itens do combo com a quantidade: `CH01 x1 | RE01 x2`. Os códigos precisam existir e não podem ser outro combo |
+| `combo` | Itens do combo com a quantidade: `CH01 x1 | RE01 x2`. Os códigos precisam existir e não podem ser outro combo nem produto com variação |
+| `variacao` | Variação com o preço de cada opção (à vista / cartão / “de”, opcional): `Tensão: 110 V = 89,90 / 94,90 | 220 V = 99,90 / 104,90`. Sem o cartão, vale o à vista. `-` tira a variação |
+| `estoque_variacao` | Saldo de cada opção: `110 V = 5 | 220 V = 3`. No produto com variação, use esta coluna no lugar de `estoque` |
 
 Os serviços de cada produto não vão na planilha: marque-os no cadastro do produto. Uma planilha que não traz a coluna mantém os serviços já marcados.
 
@@ -407,7 +426,7 @@ O lote substitui a **foto principal** dos códigos encontrados e mantém as outr
 
 ## 10. Controlar o estoque
 
-Abra **Estoque** para ver o saldo de cada produto. Combos não aparecem aqui: o saldo deles vem dos itens. Ao abrir o painel, todo produto sem saldo lançado ganha saldo 0 e fica indisponível na loja até a primeira entrada.
+Abra **Estoque** para ver o saldo de cada produto. Produto com variação tem uma linha para cada opção. Combos não aparecem aqui: o saldo deles vem dos itens. Ao abrir o painel, todo produto sem saldo lançado ganha saldo 0 e fica indisponível na loja até a primeira entrada.
 
 | Situação | Significado |
 | --- | --- |

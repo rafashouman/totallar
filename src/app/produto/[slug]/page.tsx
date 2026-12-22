@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { CreditCard, Info, MessageCircle, Weight } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import {
-  STORE, siteUrl, findCategory, installmentLabel, isUnavailable, money, productPath, productPhotos, storeWhatsApp, type Product,
+  STORE, siteUrl, findCategory, hasPriceRange, installmentLabel, isUnavailable, money, optionSoldOut, productPath, productPhotos, storeWhatsApp, variationOf, type Product,
 } from "@/components/ferragem/catalog-data";
 import { getCatalog, getCatalogProduct } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
@@ -36,7 +36,7 @@ export async function generateStaticParams() {
 /** Sem estoque, o preço não aparece em lugar nenhum: nem na página, nem na prévia do link. */
 function priceLine(product: Product) {
   if (isUnavailable(product)) return "Indisponível no momento: consulte a loja.";
-  return `${money(product.cashPrice)} à vista no Pix ou ${installmentLabel(product)}.`;
+  return `${hasPriceRange(product) ? "A partir de " : ""}${money(product.cashPrice)} à vista no Pix ou ${installmentLabel(product)}.`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -70,7 +70,7 @@ export default async function ProductPage({ params }: Props) {
   const unavailable = isUnavailable(product);
   const together = goesWith(product, catalog);
   const similar = similarTo(product, catalog, categories, together);
-  const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})${unavailable ? "" : `\n${money(product.cashPrice)} à vista`}\n${SITE}${path}`;
+  const askMessage = `Olá! Tenho interesse neste produto do catálogo:\n*${product.name}* (cód. ${product.sku})${unavailable ? "" : `\n${hasPriceRange(product) ? "a partir de " : ""}${money(product.cashPrice)} à vista`}\n${SITE}${path}`;
   // Serviços que a loja oferece com este produto, na ordem do cadastro dele.
   const offered = await getServices();
   const services = (product.services ?? []).flatMap((slug) => offered.find((service) => service.slug === slug) ?? []);
@@ -92,7 +92,18 @@ export default async function ProductPage({ params }: Props) {
           image: `${SITE}${path}/imagem`,
           url: `${SITE}${path}`,
           // Sem estoque, não publica preço (a página também não mostra).
-          ...(unavailable ? {} : {
+          // Com variação, uma oferta por opção com saldo (cada uma com o preço dela).
+          ...(unavailable ? {} : variationOf(product) ? {
+            offers: variationOf(product)!.options.filter((item) => !optionSoldOut(product, item.option)).map((item) => ({
+              "@type": "Offer",
+              name: item.option,
+              price: (item.cashPrice / 100).toFixed(2),
+              priceCurrency: "BRL",
+              availability: "https://schema.org/InStock",
+              url: `${SITE}${path}`,
+              seller: { "@type": "Organization", name: STORE.name },
+            })),
+          } : {
             offers: {
               "@type": "Offer",
               price: (product.cashPrice / 100).toFixed(2),
@@ -189,6 +200,7 @@ export default async function ProductPage({ params }: Props) {
                 {product.specs.map(([label, value]) => (
                   <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
                 ))}
+                {variationOf(product) && <div><dt>{variationOf(product)!.name}</dt><dd>{variationOf(product)!.options.map((item) => item.option).join(", ")}</dd></div>}
                 {product.weight && !product.specs.some(([label]) => label.toLowerCase() === "peso") && (
                   <div><dt>Peso</dt><dd>{weightInput(product.weight)} kg</dd></div>
                 )}

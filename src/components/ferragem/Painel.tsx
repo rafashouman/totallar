@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, Drill, FileSpreadsheet, FileText, FolderTree, GalleryHorizontal, Handshake, LogOut, Package, RefreshCw, Truck, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, Drill, FileSpreadsheet, FileText, FolderTree, GalleryHorizontal, Handshake, LogOut, Package, RefreshCw, SlidersHorizontal, Truck, Users, Wrench, type LucideIcon } from "lucide-react";
 import { listFerragemOrders, listFerragemStock, loginFerragem, logoutFerragem, moveFerragemStock, setFerragemStockMin } from "@/app/actions/ferragemPainel";
 import { listFerragemCategories } from "@/app/actions/ferragemCategorias";
 import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
 import { listFerragemServices } from "@/app/actions/ferragemServicos";
+import { listFerragemVariations } from "@/app/actions/ferragemVariacoes";
 import { EstoqueView } from "@/components/gestao/EstoqueView";
 import type { StockAdapter } from "@/components/gestao/model";
-import { DEMO_PAYMENT_LINK, STORE, categoryNames, isCombo, type Category } from "./catalog-data";
+import { DEMO_PAYMENT_LINK, STORE, categoryNames, stockKeysOf, variationOf, type Category } from "./catalog-data";
 import { BannersTab } from "./BannersTab";
 import { CategoriasAdmin } from "./CategoriasAdmin";
 import { ClientesTab } from "./ClientesTab";
@@ -22,10 +23,12 @@ import { LocacaoPageTab } from "./LocacaoPageTab";
 import { PaginasAdmin } from "./PaginasAdmin";
 import { ServicesPageTab } from "./ServicesPageTab";
 import { ServicosAdmin } from "./ServicosAdmin";
+import { VariacoesAdmin } from "./VariacoesAdmin";
 import { VendasTab } from "./VendasTab";
 import type { PanelOrder } from "./order-model";
 import type { AdminProduct } from "./product-form";
 import type { AdminService } from "./service-form";
+import type { VariationType } from "./variation-form";
 import s from "./ferragem.module.css";
 import p from "./painel.module.css";
 
@@ -36,6 +39,7 @@ const TABS = [
   { id: "vendas", label: "Vendas", icon: ChartColumn },
   { id: "relatorios", label: "Relatórios", icon: FileSpreadsheet },
   { id: "produtos", label: "Produtos", icon: Package },
+  { id: "variacoes", label: "Variações", icon: SlidersHorizontal },
   { id: "categorias", label: "Categorias", icon: FolderTree },
   { id: "servicos", label: "Serviços", icon: Wrench },
   { id: "servicos-pagina", label: "Página de serviços", icon: Handshake },
@@ -50,8 +54,9 @@ const TABS = [
 ] as const satisfies readonly { id: string; label: string; icon: LucideIcon }[];
 type TabId = (typeof TABS)[number]["id"];
 
-/** Abas agrupadas numa só, com uma segunda linha de abas: financeiro, serviços e locação. */
+/** Abas agrupadas numa só, com uma segunda linha de abas: produtos (com variações e categorias), financeiro, serviços e locação. */
 const GROUPS = [
+  { id: "grupo-produtos", label: "Produtos", icon: Package, tabs: ["produtos", "variacoes", "categorias"] },
   { id: "financeiro", label: "Financeiro", icon: Wallet, tabs: ["vendas", "relatorios", "pagamento"] },
   { id: "grupo-servicos", label: "Serviços", icon: Wrench, tabs: ["servicos", "servicos-pagina"] },
   { id: "grupo-locacao", label: "Locação", icon: Drill, tabs: ["locacao", "locacao-pagina"] },
@@ -79,6 +84,7 @@ export function Painel() {
   const [products, setProducts] = useState<AdminProduct[] | null>(null);
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [services, setServices] = useState<AdminService[] | null>(null);
+  const [variations, setVariations] = useState<VariationType[] | null>(null);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [filter, setFilter] = useState<FilterId>("abertos");
   const [query, setQuery] = useState("");
@@ -89,6 +95,12 @@ export function Painel() {
   const [loginError, setLoginError] = useState("");
   const [entering, setEntering] = useState(false);
   const known = useRef<Set<string> | null>(null);
+  const tabsRef = useRef<HTMLElement | null>(null);
+
+  // No celular a faixa de abas rola para o lado: a aba aberta fica sempre à vista.
+  useEffect(() => {
+    tabsRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [tab, view]);
 
   const toLogin = useCallback((message = "") => {
     known.current = null;
@@ -96,6 +108,7 @@ export function Painel() {
     setProducts(null);
     setCategories(null);
     setServices(null);
+    setVariations(null);
     setNotice("");
     setLoadError("");
     setLoginError(message);
@@ -133,10 +146,11 @@ export function Painel() {
       const groups = await listFerragemCategories();
       if (groups === null) { expired(); return; }
       setCategories(groups);
-      const [list, offered] = await Promise.all([listFerragemProducts(), listFerragemServices()]);
-      if (list === null || offered === null) { expired(); return; }
+      const [list, offered, types] = await Promise.all([listFerragemProducts(), listFerragemServices(), listFerragemVariations()]);
+      if (list === null || offered === null || types === null) { expired(); return; }
       setProducts(list);
       setServices(offered);
+      setVariations(types);
     } catch {
       setLoadError("Não conseguimos buscar os produtos. Confira a internet e o banco de dados.");
     }
@@ -236,13 +250,13 @@ export function Painel() {
         </div>
       </div>
 
-      <nav className={p.tabs} aria-label="Áreas do painel">
+      <nav ref={tabsRef} className={p.tabs} aria-label="Áreas do painel">
         {NAV.map(({ id, label, icon: Icon }) => {
           const group = GROUPS.find((item) => item.id === id);
           const current = group ? groupOf(tab)?.id === group.id : tab === id;
           return (
             <button key={id} type="button" aria-current={current ? "page" : undefined} onClick={() => setTab(group ? (lastInGroup[group.id] ?? group.tabs[0]) : (id as TabId))}>
-              <Icon size={18} aria-hidden="true" />{label}
+              <Icon size={16} aria-hidden="true" />{label}
               {id === "pedidos" && waiting > 0 && <span>{waiting}<span className={s.srOnly}> novos</span></span>}
             </button>
           );
@@ -272,7 +286,13 @@ export function Painel() {
       )}
       {tab === "vendas" && <VendasTab products={products} categories={categories} onExpired={expired} />}
       {tab === "relatorios" && <RelatorioTab onExpired={expired} onOpen={openOrder} />}
-      {tab === "produtos" && <ProdutosAdmin products={products} categories={categories} services={services} reload={loadProducts} onExpired={expired} onCategories={() => setTab("categorias")} onServices={() => setTab("servicos")} />}
+      {tab === "produtos" && (
+        <ProdutosAdmin
+          products={products} categories={categories} services={services} variations={variations} reload={loadProducts} onExpired={expired}
+          onCategories={() => { setTab("categorias"); setLastInGroup((last) => ({ ...last, "grupo-produtos": "categorias" })); }} onServices={() => setTab("servicos")} onVariations={() => { setTab("variacoes"); setLastInGroup((last) => ({ ...last, "grupo-produtos": "variacoes" })); }}
+        />
+      )}
+      {tab === "variacoes" && <VariacoesAdmin types={variations} products={products} reload={loadProducts} onExpired={expired} />}
       {tab === "categorias" && <CategoriasAdmin categories={categories} products={products} reload={loadProducts} onExpired={expired} />}
       {tab === "servicos" && <ServicosAdmin services={services} products={products} reload={loadProducts} onExpired={expired} />}
       {tab === "servicos-pagina" && <ServicesPageTab services={services} onServices={() => setTab("servicos")} onExpired={expired} />}
@@ -280,12 +300,13 @@ export function Painel() {
       {tab === "locacao-pagina" && <LocacaoPageTab onExpired={expired} />}
       {tab === "paginas" && <PaginasAdmin onExpired={expired} />}
       {tab === "banners" && <BannersTab products={products} onExpired={expired} />}
-      {/* Combo não tem saldo próprio: o estoque é o dos itens. */}
+      {/* Combo não tem saldo próprio: o estoque é o dos itens. Produto com variação tem uma linha por opção. */}
       {tab === "estoque" && (
         <EstoqueView
-          products={(products ?? []).filter((product) => !isCombo(product)).map((product) => ({
-            key: product.sku, name: product.name, group: categoryNames(categories ?? []).get(product.category) ?? "Sem departamento",
-          }))}
+          products={(products ?? []).flatMap((product) => stockKeysOf(product).map(({ key, option }) => ({
+            key, name: option ? `${product.name} — ${variationOf(product)!.name}: ${option}` : product.name,
+            group: categoryNames(categories ?? []).get(product.category) ?? "Sem departamento",
+          })))}
           adapter={STOCK}
           onExpired={expired}
         />

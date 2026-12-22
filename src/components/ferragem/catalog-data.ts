@@ -219,12 +219,25 @@ export type Product = {
   /** Serviços (slugs) anunciados na página deste produto, como a instalação. */
   services?: string[];
   /**
+   * Variação que o cliente escolhe antes de pôr no carrinho (Tensão: 110 V, 220 V…). Uma só por produto.
+   * Cada opção tem preço e estoque próprios; o preço do produto é o da opção mais barata ("a partir de").
+   */
+  variation?: Variation;
+  /**
    * Saldo em estoque. Todo produto é controlado pelo Estoque do painel: sem saldo lançado, vale 0.
    * Vem do estoque na leitura (não é gravado no produto). Só falta quando o estoque não respondeu:
-   * aí a loja não limita e o servidor confere o pedido.
+   * aí a loja não limita e o servidor confere o pedido. Com variação, é a soma das opções.
    */
   stock?: number;
+  /** Com variação: saldo de cada opção (texto da opção → saldo). Vem do estoque na leitura, como `stock`. */
+  optionStock?: Record<string, number>;
 };
+
+/** Uma opção da variação, com o preço dela, no mesmo formato do preço do produto (centavos). */
+export type VariationOption = { option: string; cashPrice: number; cardPrice: number; listPrice?: number };
+
+/** A variação do produto: o nome do tipo (cadastrado na aba Variações) e as opções que este produto tem. */
+export type Variation = { name: string; options: VariationOption[] };
 
 /** Um item do combo: o código do produto e quantas unidades dele vão em cada combo. */
 export type ComboPart = { sku: string; qty: number };
@@ -236,15 +249,77 @@ export const isCombo = (product: Pick<Product, "combo">) => Boolean(product.comb
 export const comboStock = (parts: readonly ComboPart[], stock: Readonly<Record<string, number>>) =>
   parts.length ? Math.min(...parts.map((part) => Math.floor((stock[part.sku] ?? 0) / part.qty))) : 0;
 
-/** O que o pedido tira do estoque por unidade vendida: o próprio código, ou os itens do combo. */
-export const stockPartsOf = (product: Pick<Product, "sku" | "combo">): ComboPart[] => (product.combo?.length ? product.combo : [{ sku: product.sku, qty: 1 }]);
+/**
+ * O que o pedido tira do estoque por unidade vendida: o próprio código, a opção escolhida (produto com variação)
+ * ou os itens do combo. As chaves são as do Estoque (`sku` aqui é a chave: "FM1001" ou "FM1001.220-v").
+ */
+export const stockPartsOf = (product: Pick<Product, "sku" | "combo" | "variation">, option?: string): ComboPart[] =>
+  product.combo?.length ? product.combo : [{ sku: stockKeyOf(product.sku, product.variation && option), qty: 1 }];
 
 /** O que a lista de produtos precisa: sem ficha técnica e textos longos, para o catálogo grande abrir rápido. */
-export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, installments, summary, badge, image, heavy, moreCategories, together, combo, services, stock }: Product): Product => ({
+export const toCard = ({ slug, name, brand, category, subcategory, sku, unit, listPrice, cashPrice, cardPrice, installments, summary, badge, image, heavy, moreCategories, together, combo, services, variation, stock, optionStock }: Product): Product => ({
   slug, name, brand, category, ...(subcategory ? { subcategory } : {}), sku, unit, listPrice, cashPrice, cardPrice, ...(installments ? { installments } : {}), summary, badge, image, heavy, specs: [],
   ...(moreCategories?.length ? { moreCategories } : {}), ...(together?.length ? { together } : {}), ...(combo?.length ? { combo } : {}),
-  ...(services?.length ? { services } : {}), ...(stock === undefined ? {} : { stock }),
+  ...(services?.length ? { services } : {}), ...(variation ? { variation } : {}), ...(stock === undefined ? {} : { stock }), ...(optionStock ? { optionStock } : {}),
 });
+
+// ---------- variação ----------
+
+/** Variação com pelo menos uma opção: sem opção, o produto não pede escolha. */
+export const variationOf = (product: Pick<Product, "variation">) => (product.variation?.options.length ? product.variation : undefined);
+
+/** Parte da chave de estoque que vem da opção: "110 V" → "110-v". */
+export const optionKey = (option: string) =>
+  option.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "opcao";
+
+/** Chave no Estoque: o código do produto, ou "código.opção" para cada opção da variação. */
+export const stockKeyOf = (sku: string, option?: string) => (option ? `${sku}.${optionKey(option)}` : sku);
+
+/** Todas as chaves de estoque do produto, com a opção de cada uma (sem opção = estoque do produto). Combo não tem. */
+export function stockKeysOf(product: Pick<Product, "sku" | "combo" | "variation">): { key: string; option?: string }[] {
+  if (product.combo?.length) return [];
+  const variation = variationOf(product);
+  return variation ? variation.options.map(({ option }) => ({ key: stockKeyOf(product.sku, option), option })) : [{ key: product.sku }];
+}
+
+/** A opção existe na variação do produto? */
+export const findOption = (product: Pick<Product, "variation">, option: string | undefined) =>
+  option ? variationOf(product)?.options.find((item) => item.option === option) : undefined;
+
+/** O preço muda conforme a opção: card e página mostram "a partir de" com o menor preço. */
+export const hasPriceRange = (product: Pick<Product, "variation">) =>
+  new Set((variationOf(product)?.options ?? []).map((item) => item.cashPrice)).size > 1;
+
+/**
+ * O produto como fica com a opção escolhida: preço e saldo da opção. Sem opção (ou opção que não existe), o produto
+ * como está: preço da opção mais barata e saldo somado.
+ */
+export function withOption<T extends Product>(product: T, option: string | undefined): T {
+  const chosen = findOption(product, option);
+  if (!chosen) return product;
+  const { listPrice: _list, ...rest } = product;
+  void _list;
+  return {
+    ...rest, cashPrice: chosen.cashPrice, cardPrice: chosen.cardPrice, ...(chosen.listPrice ? { listPrice: chosen.listPrice } : {}),
+    ...(product.optionStock ? { stock: product.optionStock[chosen.option] ?? 0 } : {}),
+  } as T;
+}
+
+/** Opção sem saldo (só quando o estoque respondeu). */
+export const optionSoldOut = (product: Pick<Product, "optionStock">, option: string) =>
+  Boolean(product.optionStock) && (product.optionStock![option] ?? 0) <= 0;
+
+/** "Tensão: 220 V". Vazio sem variação ou sem escolha. */
+export const optionLabel = (product: Pick<Product, "variation">, option: string | undefined) => {
+  const variation = variationOf(product);
+  return variation && option ? `${variation.name}: ${option}` : "";
+};
+
+/** Nome com a opção, para pedido, venda e Estoque: "Chuveiro Ducha (Tensão: 220 V)". */
+export const nameWithOption = (product: Pick<Product, "name" | "variation">, option: string | undefined) => {
+  const label = optionLabel(product, option);
+  return label ? `${product.name} (${label})` : product.name;
+};
 
 // ---------- serviços ----------
 
@@ -487,8 +562,8 @@ export function shareMessage(product: Product, url: string) {
   if (isUnavailable(product)) return [`*${product.name}*`, "Consulte a disponibilidade com a loja.", "", `Veja no catálogo da ${STORE.name}: ${url}`].join("\n");
   const lines = [
     `*${product.name}*`,
-    product.listPrice ? `De ${money(product.listPrice)}` : null,
-    `${money(product.cashPrice)} à vista no Pix`,
+    product.listPrice && !hasPriceRange(product) ? `De ${money(product.listPrice)}` : null,
+    `${hasPriceRange(product) ? "A partir de " : ""}${money(product.cashPrice)} à vista no Pix`,
     `ou ${installmentLabel(product)}`,
     "",
     `Veja no catálogo da ${STORE.name}: ${url}`,

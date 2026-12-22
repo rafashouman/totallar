@@ -6,8 +6,8 @@ import { currentCustomer } from "@/lib/customer-auth";
 import { quoteDelivery } from "@/lib/delivery-settings";
 import { newCode, openRetention, orders } from "@/lib/orders";
 import {
-  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, freightFor, mapsLink, orderMessage, readPlan, stockPartsOf, storeWhatsApp,
-  type Delivery, type Product,
+  ADDRESS_MAX, MAX_QTY, NOTE_MAX, cartInstallmentLimit, deliveryErrors, findOption, freightFor, mapsLink, nameWithOption, optionLabel, orderMessage, readPlan,
+  stockPartsOf, storeWhatsApp, variationOf, withOption, type Delivery, type Product,
 } from "@/components/ferragem/catalog-data";
 import { forCart } from "@/components/ferragem/suggestions";
 
@@ -71,26 +71,34 @@ export async function sendFerragemOrder(input: {
   // Preço e disponibilidade vêm do catálogo, nunca do navegador.
   const catalog = await getCatalog();
   const bySku = new Map(catalog.map((product) => [product.sku, product]));
-  const lines: { product: Product; qty: number }[] = [];
-  for (const item of input.items as { slug?: unknown; qty?: unknown; service?: unknown }[]) {
+  // `product` já com o preço e o saldo da opção escolhida; `base` é o produto do catálogo.
+  const lines: { product: Product; base: Product; option?: string; qty: number; detail: string }[] = [];
+  for (const item of input.items as { slug?: unknown; qty?: unknown; service?: unknown; option?: unknown }[]) {
     const qty = Number(item?.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return { ok: false, error: "Confira as quantidades do carrinho e tente de novo." };
     // Página aberta antes da mudança: serviço não entra mais no pedido do site.
     if (item?.service === true) return { ok: false, error: "Serviços agora são pedidos pela página de serviços. Atualize esta página e envie o pedido de novo." };
     const product = typeof item?.slug === "string" ? catalog.find((entry) => entry.slug === item.slug) : undefined;
     if (!product) return { ok: false, error: "Um produto do carrinho mudou no catálogo. Remova e adicione de novo." };
-    lines.push({ product, qty });
+    // Com variação, a opção precisa existir no produto de agora; sem variação, não vem opção.
+    const option = typeof item.option === "string" ? item.option : undefined;
+    if (variationOf(product) ? !findOption(product, option) : item.option !== undefined) {
+      return { ok: false, error: `As opções de ${product.name} mudaram. Tire do carrinho e escolha de novo na página do produto.` };
+    }
+    lines.push({ product: withOption(product, option), base: product, option, qty, detail: optionLabel(product, option) });
   }
 
   // Estoque de agora, sem cache: o carrinho nunca passa do saldo. O combo tira de cada item, somando com o mesmo item
   // comprado avulso. Sem resposta do banco, vale o da loja (cache curto).
+  // Com variação, a chave é a da opção ("código.opção") e o saldo é o dela.
   const units = new Map<string, { name: string; cached: number | undefined; qty: number }>();
-  for (const { product, qty } of lines) {
-    for (const part of stockPartsOf(product)) {
+  for (const { product, base, option, qty } of lines) {
+    for (const part of stockPartsOf(base, option)) {
       const item = bySku.get(part.sku);
-      const name = part.sku === product.sku ? product.name : item?.name ?? `um item do ${product.name}`;
+      const own = !base.combo?.length;
+      const name = own ? nameWithOption(base, option) : item?.name ?? `um item do ${product.name}`;
       // Item de combo fora da loja não está no catálogo: só o estoque de agora confere.
-      units.set(part.sku, { name, cached: part.sku === product.sku ? product.stock : item?.stock, qty: (units.get(part.sku)?.qty ?? 0) + part.qty * qty });
+      units.set(part.sku, { name, cached: own ? product.stock : item?.stock, qty: (units.get(part.sku)?.qty ?? 0) + part.qty * qty });
     }
   }
   const fresh = await currentStock([...units.keys()]).catch(() => null);
@@ -147,10 +155,12 @@ export async function sendFerragemOrder(input: {
           version: 0,
           origin: "site",
           ...(customer ? { customerId: customer._id } : {}),
-          items: lines.map(({ product, qty }) => ({
+          items: lines.map(({ product, base, option, qty }) => ({
             slug: product.slug,
             sku: product.sku,
-            name: product.name.slice(0, 120),
+            name: nameWithOption(base, option).slice(0, 160),
+            // A opção dá baixa no estoque dela ("código.opção").
+            ...(option ? { option } : {}),
             qty,
             cashPrice: product.cashPrice,
             cardPrice: product.cardPrice,
@@ -200,6 +210,6 @@ export async function loadCart(slugs: unknown): Promise<{ products: Product[]; s
   const wanted = (Array.isArray(slugs) ? slugs : []).filter((slug): slug is string => typeof slug === "string").slice(0, MAX_LINES);
   const catalog = await getCatalog();
   const bySlug = new Map(catalog.map((product) => [product.slug, product]));
-  const products = wanted.flatMap((slug) => bySlug.get(slug) ?? []);
+  const products = [...new Set(wanted)].flatMap((slug) => bySlug.get(slug) ?? []);
   return { products, suggestions: wanted.length ? forCart(wanted, catalog) : catalog.filter((product) => product.badge).slice(0, 4) };
 }

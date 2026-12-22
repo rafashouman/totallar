@@ -425,15 +425,17 @@
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-/* ——— Navegação do painel */
+/* ——— Navegação do painel
+   Tela larga: ícone e nome. Tela média: só o nome, para as abas caberem numa linha.
+   Celular: a faixa rola para o lado e a aba aberta é trazida para a vista (Painel.tsx). */
 .tabs {
   position: sticky;
   top: 0;
   z-index: 15;
   display: flex;
-  gap: 4px;
+  gap: 2px;
   margin: 18px 0 4px;
-  padding: 6px;
+  padding: 5px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface-dark);
@@ -447,19 +449,32 @@
   flex: 1 0 auto;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 46px;
-  padding: 8px 14px;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 11px;
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: #d6dde6;
   font: inherit;
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
   white-space: nowrap;
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
+}
+
+.tabs button > svg { flex: none; }
+
+@media (max-width: 1139px) {
+  .tabs button { padding: 6px 8px; font-size: 0.82rem; }
+  .tabs button > svg { display: none; }
+}
+
+@media (max-width: 800px) {
+  .tabs { scroll-padding-inline: 5px; }
+  .tabs button { flex: none; min-height: 44px; padding: 6px 12px; font-size: 0.86rem; }
+  .tabs button > svg { display: block; }
 }
 
 .tabs button:hover { background: rgb(255 255 255 / 10%); color: #fff; }

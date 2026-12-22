@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronDown, MessageCircle } from "lucide-react";
-import { STORE, availabilityMessage, discountPercent, installmentLabel, installmentsFor, isCombo, isUnavailable, money, productPath, siteUrl, storeWhatsApp, type Product } from "./catalog-data";
+import { STORE, availabilityMessage, discountPercent, hasPriceRange, installmentLabel, installmentsFor, isCombo, isUnavailable, money, productPath, siteUrl, storeWhatsApp, type Product } from "./catalog-data";
 import { QuickAdd } from "./AddToCart";
 import { ProductArt } from "./ProductArt";
 import s from "./ferragem.module.css";
@@ -57,18 +57,18 @@ export function AskAvailability({ product, compact = false }: { product: Product
   );
 }
 
-/** Preços do produto. */
-export function PriceBlock({ product, compact = false }: { product: Product; compact?: boolean }) {
+/** Preços do produto. `from`: o preço muda conforme a opção e este é o menor ("a partir de"). */
+export function PriceBlock({ product, compact = false, from = hasPriceRange(product) }: { product: Product; compact?: boolean; from?: boolean }) {
   return (
     <dl className={compact ? s.pricesCompact : s.prices}>
-      {product.listPrice ? (
+      {product.listPrice && !from ? (
         <div className={s.priceFrom}>
           <dt>{compact ? "De" : "Preço de"}</dt>
           <dd><s>{money(product.listPrice)}</s></dd>
         </div>
       ) : null}
       <div className={s.priceCash}>
-        <dt>À vista no Pix</dt>
+        <dt>{from ? "A partir de, à vista no Pix" : "À vista no Pix"}</dt>
         <dd>{money(product.cashPrice)}</dd>
       </div>
       <div className={s.priceCard}>

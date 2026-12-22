@@ -5,7 +5,7 @@ import { Plus, Search, Trash2 } from "lucide-react";
 import { saveFerragemOrder } from "@/app/actions/ferragemPainel";
 import type { AccountAddress } from "./account-hint";
 import { AddressFields } from "./AddressFields";
-import { CASH_PLAN, MAX_QTY, installmentsAllowed, installmentsFor, machinePlace, money, readPlan, serviceSku, splitText, type PayChoice } from "./catalog-data";
+import { CASH_PLAN, MAX_QTY, installmentsAllowed, installmentsFor, machinePlace, money, nameWithOption, readPlan, serviceSku, splitText, stockKeyOf, variationOf, type PayChoice } from "./catalog-data";
 import { Dialogo } from "./Dialogo";
 import { parseDraft, suggestedFreight, totalsOf, type OrderItem, type PanelOrder } from "./order-model";
 import { NOTE_PANEL_MAX, type OrderMode } from "./order-status";
@@ -24,21 +24,31 @@ const toLine = (item: OrderItem): Line => ({
   key: nextKey++,
   item: {
     slug: item.slug, sku: item.sku, name: item.name, heavy: item.heavy,
-    ...(item.parts?.length ? { parts: item.parts } : {}), ...(item.service ? { service: true as const } : {}),
+    ...(item.parts?.length ? { parts: item.parts } : {}), ...(item.service ? { service: true as const } : {}), ...(item.option ? { option: item.option } : {}),
   },
   qty: String(item.qty), cash: moneyInput(item.cashPrice) || "0", card: moneyInput(item.cardPrice) || "0",
 });
 
-/** Uma opção da busca: produto (o combo leva os itens dele, para a baixa no estoque) ou serviço. */
+/**
+ * Uma escolha da busca: produto (o combo leva os itens dele, para a baixa no estoque) ou serviço.
+ * Produto com variação aparece uma vez por opção, com o preço dela; a baixa sai do saldo da opção.
+ */
 type Found = { key: string; sub: string; active: boolean; item: Omit<OrderItem, "qty"> };
 
-const productChoice = (product: AdminProduct): Found => ({
-  key: product.sku, sub: `${product.sku}${product.combo?.length ? " · combo" : ""}`, active: product.active,
-  item: {
-    slug: product.slug, sku: product.sku, name: product.name, cashPrice: product.cashPrice, cardPrice: product.cardPrice, heavy: Boolean(product.heavy),
-    ...(product.combo?.length ? { parts: product.combo } : {}),
-  },
-});
+const productChoices = (product: AdminProduct): Found[] => {
+  const base = { slug: product.slug, sku: product.sku, heavy: Boolean(product.heavy) };
+  const variation = variationOf(product);
+  if (variation) {
+    return variation.options.map((item) => ({
+      key: stockKeyOf(product.sku, item.option), sub: product.sku, active: product.active,
+      item: { ...base, name: nameWithOption(product, item.option), cashPrice: item.cashPrice, cardPrice: item.cardPrice, option: item.option },
+    }));
+  }
+  return [{
+    key: product.sku, sub: `${product.sku}${product.combo?.length ? " · combo" : ""}`, active: product.active,
+    item: { ...base, name: product.name, cashPrice: product.cashPrice, cardPrice: product.cardPrice, ...(product.combo?.length ? { parts: product.combo } : {}) },
+  }];
+};
 
 const serviceChoice = (service: AdminService): Found => ({
   key: serviceSku(service.slug), sub: "serviço", active: service.active,
@@ -96,7 +106,7 @@ export function OrderEditor({ order, products, services, onClose, onSaved, onExp
   const matches = (text: string) => terms.every((term) => normalize(text).includes(term));
   const found: Found[] = terms.length
     ? [
-      ...(products ?? []).filter((product) => matches(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""}`)).map(productChoice),
+      ...(products ?? []).filter((product) => matches(`${product.name} ${product.sku} ${product.brand} ${product.barcode ?? ""}`)).flatMap(productChoices),
       ...(services ?? []).filter((service) => matches(`${service.name} serviço servico instalação instalacao`)).map(serviceChoice),
     ].slice(0, 8)
     : [];
@@ -105,7 +115,7 @@ export function OrderEditor({ order, products, services, onClose, onSaved, onExp
     setDirty(true);
     setQuery("");
     setLines((current) => {
-      const same = current.find((line) => line.item.sku === item.sku && Boolean(line.item.service) === Boolean(item.service));
+      const same = current.find((line) => line.item.sku === item.sku && Boolean(line.item.service) === Boolean(item.service) && line.item.option === item.option);
       if (same) return current.map((line) => (line === same ? { ...line, qty: String(Math.min(MAX_QTY, (Number(line.qty) || 0) + 1)) } : line));
       return [...current, toLine({ ...item, qty: 1 })];
     });

@@ -8,11 +8,12 @@ import { loadCart, sendFerragemOrder } from "@/app/actions/ferragemPedidos";
 import { AddressFields } from "./AddressFields";
 import { accountHint } from "./account-hint";
 import {
-  STORE, cartInstallmentLimit, deliveryErrors, freightFor, installmentText, mapsLink, money, orderMessage, productPath, readPlan, stockLimit, storeWhatsApp,
-  type Product,
+  STORE, cartInstallmentLimit, deliveryErrors, findOption, freightFor, installmentText, mapsLink, money, optionLabel, orderMessage, productPath, readPlan, stockLimit,
+  storeWhatsApp, variationOf, withOption, type Product,
 } from "./catalog-data";
 import {
-  ADDRESS_MAX, NOTE_MAX, clearCart, currentDelivery, dropItems, fitToStock, setDelivery, setNote, setPay, setQuantity, useCart, useHydrated,
+  ADDRESS_MAX, NOTE_MAX, clearCart, currentDelivery, currentItems, dropItems, dropLines, fitToStock, lineKey, setDelivery, setNote, setPay, setQuantity, useCart, useHydrated,
+  type CartItem,
 } from "./cart-store";
 import type { DeliveryQuote } from "./delivery";
 import { PaymentChoice } from "./PaymentChoice";
@@ -22,6 +23,9 @@ import { QuantityStepper } from "./QuantityStepper";
 import s from "./ferragem.module.css";
 
 type Locating = "idle" | "busy" | "denied" | "unavailable";
+
+/** A linha bate com o produto de agora: produto com variação precisa de uma opção que exista; sem variação, de nenhuma. */
+const fits = (product: Product, item: Pick<CartItem, "option">) => (variationOf(product) ? Boolean(findOption(product, item.option)) : !item.option);
 
 export function CartView() {
   const { items, note, delivery, pay } = useCart();
@@ -40,9 +44,11 @@ export function CartView() {
   const [quote, setQuote] = useState<DeliveryQuote | null>(null);
   const [changes, setChanges] = useState<string[]>([]);
   const slugs = [...new Set(items.map((item) => item.slug))].join(",");
+  // Cada linha com o preço e o saldo da opção escolhida; `detail` vai escrito no pedido ("Tensão: 220 V").
   const lines = items.flatMap((item) => {
     const product = catalog?.get(item.slug);
-    return product ? [{ product, qty: item.qty }] : [];
+    if (!product || !fits(product, item)) return [];
+    return [{ key: lineKey(item), option: item.option, product: withOption(product, item.option), qty: item.qty, detail: optionLabel(product, item.option) }];
   });
 
   // Preço e disponibilidade de agora. Roda de novo quando entra ou sai um produto.
@@ -61,15 +67,25 @@ export function CartView() {
         const gone = wanted.filter((slug) => !found.has(slug));
         if (gone.length) notes.push(gone.length === 1 ? "Um produto saiu do catálogo e foi tirado do seu carrinho." : `${gone.length} produtos saíram do catálogo e foram tirados do seu carrinho.`);
         if (gone.length) dropItems(gone);
-        // Estoque de agora: tira o que ficou indisponível e corta o que passa do saldo.
-        const changed = fitToStock((slug) => {
-          const product = found.get(slug);
-          return product && product.stock !== undefined ? stockLimit(product) : undefined;
+        // Opção que saiu do produto (ou produto que ganhou variação depois de ir para o carrinho): a linha sai.
+        const stale = currentItems().filter((item) => found.has(item.slug) && !fits(found.get(item.slug)!, item));
+        if (stale.length) {
+          dropLines(stale.map(lineKey));
+          notes.push(...stale.map((item) => `${found.get(item.slug)!.name} mudou de opções e saiu do carrinho. Escolha a opção de novo na página do produto.`));
+        }
+        // Estoque de agora (do produto ou da opção): tira o que ficou indisponível e corta o que passa do saldo.
+        const shownBy = (item: CartItem) => withOption(found.get(item.slug)!, item.option);
+        const before = new Map(currentItems().map((item) => [lineKey(item), item]));
+        const changed = fitToStock((item) => {
+          const product = found.get(item.slug);
+          return product && product.stock !== undefined ? stockLimit(withOption(product, item.option)) : undefined;
         });
-        for (const slug of changed) {
-          const product = found.get(slug)!;
+        for (const key of changed) {
+          const item = before.get(key)!;
+          const product = shownBy(item);
           const limit = stockLimit(product);
-          notes.push(limit < 1 ? `${product.name} ficou indisponível e saiu do carrinho.` : `${product.name}: ajustamos a quantidade ao estoque (${limit}).`);
+          const name = `${product.name}${item.option ? ` (${item.option})` : ""}`;
+          notes.push(limit < 1 ? `${name} ficou indisponível e saiu do carrinho.` : `${name}: ajustamos a quantidade ao estoque (${limit}).`);
         }
         if (notes.length) setChanges((before) => [...new Set([...before, ...notes])]);
       })
@@ -233,13 +249,14 @@ export function CartView() {
 
       <div className={s.cart}>
         <ul className={s.cartList}>
-          {lines.map(({ product, qty }) => (
-            <li key={product.slug} className={s.cartItem}>
+          {lines.map(({ key, product, qty, detail }) => (
+            <li key={key} className={s.cartItem}>
               <div className={s.cartThumb} aria-hidden="true">
                 <ProductArt product={product} />
               </div>
               <div className={s.cartInfo}>
                 <h2><Link href={productPath(product)}>{product.name}</Link></h2>
+                {detail && <p className={s.cartVariant}>{detail}</p>}
                 <p>Cód. {product.sku} · {money(product.cashPrice)} à vista por {product.unit}</p>
                 {product.heavy && (
                   <p className={s.heavyTag}><Weight size={14} aria-hidden="true" />Produto pesado: tem frete na entrega</p>
@@ -250,7 +267,7 @@ export function CartView() {
                     name={product.name}
                     removable
                     max={stockLimit(product)}
-                    onChange={(next) => setQuantity(product.slug, next, stockLimit(product))}
+                    onChange={(next) => setQuantity(key, next, stockLimit(product))}
                   />
                   <strong>{money(product.cashPrice * qty)}</strong>
                 </div>
@@ -375,7 +392,7 @@ export function CartView() {
             </div>
             {delivery.mode === "entrega" && (
               <div>
-                <dt>Frete{heavy.length ? ` (${heavy.map((line) => line.product.name).join(", ")})` : ""}</dt>
+                <dt>Frete{heavy.length ? ` (${[...new Set(heavy.map((line) => line.product.name))].join(", ")})` : ""}</dt>
                 <dd>{freight ? money(freight) : "Grátis"}</dd>
               </div>
             )}
