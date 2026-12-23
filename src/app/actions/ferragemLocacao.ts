@@ -5,6 +5,7 @@ import {
   fromRentalInput, parseRentalPage, type AdminRental, type RentalErrors, type RentalInput, type RentalPage,
 } from "@/components/ferragem/rental-model";
 import { hasSession } from "@/lib/ferragem-auth";
+import { HOME_TEXTS_TAG, detachBanners } from "@/lib/home-texts";
 import { RENTALS_TAG, deleteRental, listAdminRentals, moveRental, readRentalPage, saveRental, saveRentalPage } from "@/lib/rentals";
 
 /** `null` = sessão terminou. */
@@ -48,7 +49,9 @@ export async function loadFerragemRentalPage(): Promise<RentalPage | null> {
 export async function saveFerragemRentalPage(input: unknown): Promise<RentalPage | null> {
   if (!(await hasSession())) return null;
   const page = parseRentalPage(input);
+  await detachBanners();
   await saveRentalPage(page);
   updateTag(RENTALS_TAG);
+  updateTag(HOME_TEXTS_TAG);
   return page;
 }

@@ -82,8 +82,8 @@ export function BannersTab({ products, onExpired }: { products: readonly AdminPr
     <section className={g.module} aria-labelledby="gestao-banners">
       <div className={g.moduleHead}>
         <div>
-          <h2 id="gestao-banners" className={g.title}>Carrossel da home</h2>
-          <p className={g.sub}>Só os produtos desta lista aparecem no topo da loja, na ordem abaixo. Até {BANNER_MAX}. Com a lista vazia, aparece a foto padrão, sem mini-banner.</p>
+          <h2 id="gestao-banners" className={g.title}>Banners de produto</h2>
+          <p className={g.sub}>Produtos que passam ao lado dos textos, no topo da página inicial, na ordem abaixo. Até {BANNER_MAX}. Com a lista vazia, aparece a foto padrão, sem mini-banner.</p>
         </div>
         <a className={p.ghost} href={STORE.basePath || "/"} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} aria-hidden="true" />Ver a home<span className={s.srOnly}> (abre em nova aba)</span></a>
       </div>

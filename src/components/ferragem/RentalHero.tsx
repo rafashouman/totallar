@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, Drill } from "lucide-react";
 import { money } from "./catalog-data";
-import type { Rental, RentalPage } from "./rental-model";
+import type { TextBanner } from "./home-model";
+import type { Rental } from "./rental-model";
 import { ServicesTitle } from "./ServicesHero";
 import s from "./ferragem.module.css";
 import v from "./servicos.module.css";
@@ -9,10 +10,10 @@ import v from "./servicos.module.css";
 export const rentalAnchor = (slug: string) => `locacao-${slug}`;
 
 /** Slide de locação no topo da home: texto do painel, botão e as primeiras ferramentas com a diária. */
-export function RentalHeroSlide({ page, rentals }: { page: RentalPage; rentals: readonly Rental[] }) {
+export function RentalHeroSlide({ page, rentals }: { page: TextBanner; rentals: readonly Rental[] }) {
   return (
     <>
-      <p className={s.kicker}><span aria-hidden="true">{"//"}</span> Locação de ferramentas</p>
+      {page.kicker && <p className={s.kicker}><span aria-hidden="true">{"//"}</span> {page.kicker}</p>}
       <ServicesTitle lines={page.title} />
       {page.lead && <p className={s.lead}>{page.lead}</p>}
       <div className={s.ctaRow}>

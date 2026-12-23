@@ -16,9 +16,9 @@ function watchMotion(notify: () => void) {
 /**
  * Banners de texto do topo da home (catálogo, serviços…). Os slides ficam empilhados no mesmo lugar,
  * então a altura é a do maior e a página não pula ao trocar. Pausa com o mouse em cima, com o foco
- * do teclado dentro, no botão ou quando o visitante pede menos movimento.
+ * do teclado dentro, no botão ou quando o visitante pede menos movimento. `notice` fica fixo embaixo de todos.
  */
-export function HeroTextCarousel({ slides, labels }: { slides: ReactNode[]; labels: string[] }) {
+export function HeroTextCarousel({ slides, labels, notice }: { slides: ReactNode[]; labels: string[]; notice?: ReactNode }) {
   const [current, setIndex] = useState(0);
   const [choice, setChoice] = useState<boolean | null>(null);
   const [hover, setHover] = useState(false);
@@ -45,7 +45,7 @@ export function HeroTextCarousel({ slides, labels }: { slides: ReactNode[]; labe
     setIndex((index + (dx < 0 ? 1 : -1) + total) % total);
   }
 
-  if (total < 2) return <div className={v.textCarousel}>{slides[0]}</div>;
+  if (total < 2) return <div className={v.textCarousel}><div className={v.textSlides}><div className={v.textSlide} data-active="">{slides[0]}</div></div>{notice}</div>;
 
   return (
     <div
@@ -71,6 +71,8 @@ export function HeroTextCarousel({ slides, labels }: { slides: ReactNode[]; labe
           </div>
         ))}
       </div>
+
+      {notice}
 
       <div className={v.textNav}>
         {labels.map((label, position) => (

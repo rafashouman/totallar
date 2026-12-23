@@ -1,4 +1,4 @@
-/** Locação de ferramentas: a página /locacao, o banner dela na home e o cadastro no painel. Regras valendo no navegador e no servidor. */
+/** Locação de ferramentas: a página /locacao e o cadastro no painel. Regras valendo no navegador e no servidor. */
 import { IMAGE_PATH, moneyInput, parseMoney, slugify } from "./product-form";
 
 export const RENTAL_LIMITS = { name: 60, summary: 300, uses: 8, use: 90 } as const;
@@ -51,24 +51,24 @@ export function fromRentalInput(raw: Partial<RentalInput>, isNew: boolean): { re
   };
 }
 
-export const RENTAL_PAGE_LIMITS = { titleLines: 4, titleLine: 40, lead: 260, cta: 32, info: 20, infoLine: 260 } as const;
+export const RENTAL_PAGE_LIMITS = { kicker: 60, titleLines: 4, titleLine: 40, lead: 260, cta: 32, info: 20, infoLine: 260 } as const;
 
 export type RentalPage = {
+  /** Linha pequena acima do título. Vazia, some. */
+  kicker: string;
   /** Frases do título, uma por linha: a 2ª fica em laranja e as seguintes em contorno. */
   title: string[];
   lead: string;
   cta: string;
-  /** Mostra o banner de locação no topo da home. */
-  home: boolean;
   /** "Informações importantes sobre a locação", um item por linha. */
   info: string[];
 };
 
 export const DEFAULT_RENTAL_PAGE: RentalPage = {
+  kicker: "Locação de ferramentas",
   title: ["Precisou de uma ferramenta?", "Não precisa comprar.", "Alugue na Total Lar."],
   lead: "Diversas ferramentas à sua disposição para realizar seus projetos com praticidade, economia e eficiência.",
   cta: "Ver ferramentas",
-  home: true,
   info: [
     "Os valores anunciados correspondem a uma diária de locação.",
     "A locação está sujeita à disponibilidade do equipamento.",
@@ -88,10 +88,11 @@ export function parseRentalPage(value: unknown): RentalPage {
   const L = RENTAL_PAGE_LIMITS;
   const title = list(raw.title, L.titleLines, L.titleLine);
   return {
+    // Texto gravado antes de este campo existir: vale o inicial.
+    kicker: typeof raw.kicker === "string" ? line(raw.kicker, L.kicker) : DEFAULT_RENTAL_PAGE.kicker,
     title: title.length ? title : DEFAULT_RENTAL_PAGE.title,
     lead: line(raw.lead, L.lead),
     cta: line(raw.cta, L.cta) || DEFAULT_RENTAL_PAGE.cta,
-    home: raw.home !== false,
     info: list(raw.info, L.info, L.infoLine),
   };
 }

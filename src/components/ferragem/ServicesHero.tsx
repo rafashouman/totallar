@@ -1,14 +1,18 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ServiceIcon } from "./ServiceIcon";
-import { servicePath, type PageService, type ServicesPage } from "./services-page-model";
+import type { TextBanner } from "./home-model";
+import { servicePath, type PageService } from "./services-page-model";
 import s from "./ferragem.module.css";
 import v from "./servicos.module.css";
 
 /** Título em linhas no padrão do banner: 1ª normal, 2ª em laranja com fita zebrada, as demais em contorno. */
 export function ServicesTitle({ lines, as: Tag = "h2", id }: { lines: readonly string[]; as?: "h1" | "h2"; id?: string }) {
+  // No banner da home a letra se ajusta à linha mais longa, para cada frase caber numa linha só.
+  const longest = Math.max(1, ...lines.map((text) => text.length));
   return (
-    <Tag id={id} className={`${s.title} ${v.title}`}>
+    <Tag id={id} className={`${s.title} ${v.title}`} style={{ "--len": longest } as CSSProperties}>
       {lines.map((text, index) => (
         <span key={index} className={v.titleRow}>
           {index === 1 ? <span className={s.titleHot}>{text}</span> : <span className={index > 1 ? s.titleOutline : undefined}>{text}</span>}{" "}
@@ -19,13 +23,11 @@ export function ServicesTitle({ lines, as: Tag = "h2", id }: { lines: readonly s
 }
 
 /** Slide de serviços no topo da home: texto cadastrado no painel, botão e os primeiros serviços com ícone. */
-export function ServicesHeroSlide({ page, services }: { page: ServicesPage; services: readonly PageService[] }) {
+export function ServicesHeroSlide({ page, services }: { page: TextBanner; services: readonly PageService[] }) {
   const items = services.slice(0, 3);
   return (
     <>
-      <p className={s.kicker}>
-        <span aria-hidden="true">{"//"}</span> Serviços com parceiros
-      </p>
+      {page.kicker && <p className={s.kicker}><span aria-hidden="true">{"//"}</span> {page.kicker}</p>}
       <ServicesTitle lines={page.title} />
       {page.lead && <p className={s.lead}>{page.lead}</p>}
       <div className={s.ctaRow}>

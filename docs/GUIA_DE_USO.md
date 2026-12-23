@@ -148,7 +148,8 @@ O acesso da loja é separado da conta de comprador. Se ainda não recebeu a senh
 | **Produtos** | Cadastrar produtos e combos, corrigir, duplicar e retirar da vitrine |
 | **Categorias** | Criar departamentos e subcategorias, ícones e o que aparece no menu |
 | **Serviços** | Cadastrar serviços, como instalação, com o preço de cada um |
-| **Banners** | Escolher os produtos do carrossel no topo da loja |
+| **Banners** | Topo da página inicial: **Banners de produto** (carrossel) e **Banners de texto** (frases, aviso de entrega e faixa rolante) |
+| **Páginas** | Textos da **Página de serviços** e da **Página de locação**, e **Outras páginas** criadas pela loja |
 | **Estoque** | Registrar entradas, saídas e quantidade mínima |
 | **Entregas** | Definir regiões atendidas e prazos |
 | **Clientes** | Consultar pessoas com conta e ajudar a recuperar o acesso |
@@ -344,11 +345,27 @@ Use os filtros **Na loja**, **Fora da loja**, **Combos**, **Sem foto** e **Todos
 
 Com estoque zerado, o produto continua no catálogo, mas aparece como **Indisponível**, sem preço e sem botão de carrinho. Para não mostrar o produto de jeito nenhum, use **Tirar da loja**.
 
-### Carrossel do topo da loja (Banners)
+### Banners de texto (Banners > Banners de texto)
+
+1. Abra **Banners** e depois **Banners de texto**.
+2. Toque no que quer mudar: **Catálogo**, **Serviços**, **Locação**, **Aviso de entrega** ou **Faixa laranja rolante**.
+3. Edite e toque em **Salvar**. Cada cartão é salvo separado, e a página inicial muda na hora.
+
+- **Título:** uma frase por linha. A 2ª fica em laranja e as seguintes em contorno. Frases curtas ficam com letra maior.
+- **Ordem:** as setas ao lado de Catálogo, Serviços e Locação mudam a ordem em que eles passam. Vale na hora.
+- **Aparece / Escondido:** o botão com o olho mostra ou esconde cada um. Vale na hora. Com os três escondidos, o topo fica só com os banners de produto.
+- **Números (Catálogo):** sem valor, o número é automático. Sem nome, ele não aparece.
+- **{produtos} (Catálogo):** vira o total de produtos da loja.
+
+O texto do banner é separado do texto da página: o começo das páginas de serviços e de locação é editado em **Páginas**.
+
+O topo se ajusta para caber na primeira tela. Textos muito longos ou títulos de quatro linhas podem passar dela em telas pequenas.
+
+### Banners de produto (Banners > Banners de produto)
 
 Só aparecem no carrossel os produtos que a loja indicar.
 
-1. Abra a aba **Banners**.
+1. Abra **Banners** e depois **Banners de produto**.
 2. Busque o produto por nome, código ou marca e toque nele para incluir. É preciso estar **na loja** e ter foto.
 3. Se o produto tiver várias fotos, toque na que deve aparecer no banner.
 4. Se quiser, escreva a **chamada do mini-banner** (até 24 letras). Vazia, aparece “Oferta no Pix” para produto em oferta ou “Destaque da loja”.

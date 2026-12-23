@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, Drill, FileSpreadsheet, FileText, FolderTree, GalleryHorizontal, Handshake, LogOut, Package, RefreshCw, SlidersHorizontal, Truck, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Boxes, ChartColumn, Wallet, ClipboardList, CreditCard, Drill, FileSpreadsheet, FileText, FolderTree, GalleryHorizontal, Handshake, LogOut, Package, RefreshCw, SlidersHorizontal, Truck, Type, Users, Wrench, type LucideIcon } from "lucide-react";
 import { listFerragemOrders, listFerragemStock, loginFerragem, logoutFerragem, moveFerragemStock, setFerragemStockMin } from "@/app/actions/ferragemPainel";
 import { listFerragemCategories } from "@/app/actions/ferragemCategorias";
 import { listFerragemProducts } from "@/app/actions/ferragemProdutos";
@@ -18,6 +18,7 @@ import { PagamentoTab } from "./PagamentoTab";
 import { PedidosTab, type FilterId } from "./PedidosTab";
 import { ProdutosAdmin } from "./ProdutosAdmin";
 import { RelatorioTab } from "./RelatorioTab";
+import { TextBannersTab } from "./TextBannersTab";
 import { LocacaoAdmin } from "./LocacaoAdmin";
 import { LocacaoPageTab } from "./LocacaoPageTab";
 import { PaginasAdmin } from "./PaginasAdmin";
@@ -42,11 +43,12 @@ const TABS = [
   { id: "variacoes", label: "Variações", icon: SlidersHorizontal },
   { id: "categorias", label: "Categorias", icon: FolderTree },
   { id: "servicos", label: "Serviços", icon: Wrench },
-  { id: "servicos-pagina", label: "Página de serviços", icon: Handshake },
   { id: "locacao", label: "Locação", icon: Drill },
-  { id: "locacao-pagina", label: "Página de locação", icon: FileText },
-  { id: "paginas", label: "Páginas", icon: FileText },
-  { id: "banners", label: "Banners", icon: GalleryHorizontal },
+  { id: "banners", label: "Banners de produto", icon: Package },
+  { id: "banners-texto", label: "Banners de texto", icon: Type },
+  { id: "servicos-pagina", label: "Página de serviços", icon: Handshake },
+  { id: "locacao-pagina", label: "Página de locação", icon: Drill },
+  { id: "paginas", label: "Outras páginas", icon: FileText },
   { id: "estoque", label: "Estoque", icon: Boxes },
   { id: "entregas", label: "Entregas", icon: Truck },
   { id: "pagamento", label: "Pagamento", icon: CreditCard },
@@ -54,12 +56,12 @@ const TABS = [
 ] as const satisfies readonly { id: string; label: string; icon: LucideIcon }[];
 type TabId = (typeof TABS)[number]["id"];
 
-/** Abas agrupadas numa só, com uma segunda linha de abas: produtos (com variações e categorias), financeiro, serviços e locação. */
+/** Abas agrupadas numa só, com uma segunda linha de abas: produtos (com variações e categorias), financeiro, banners (de produto e de texto) e páginas. */
 const GROUPS = [
   { id: "grupo-produtos", label: "Produtos", icon: Package, tabs: ["produtos", "variacoes", "categorias"] },
   { id: "financeiro", label: "Financeiro", icon: Wallet, tabs: ["vendas", "relatorios", "pagamento"] },
-  { id: "grupo-servicos", label: "Serviços", icon: Wrench, tabs: ["servicos", "servicos-pagina"] },
-  { id: "grupo-locacao", label: "Locação", icon: Drill, tabs: ["locacao", "locacao-pagina"] },
+  { id: "grupo-banners", label: "Banners", icon: GalleryHorizontal, tabs: ["banners", "banners-texto"] },
+  { id: "grupo-paginas", label: "Páginas", icon: FileText, tabs: ["servicos-pagina", "locacao-pagina", "paginas"] },
 ] as const satisfies readonly { id: string; label: string; icon: LucideIcon; tabs: readonly TabId[] }[];
 type Group = (typeof GROUPS)[number];
 type GroupId = Group["id"];
@@ -299,6 +301,7 @@ export function Painel() {
       {tab === "locacao" && <LocacaoAdmin onExpired={expired} />}
       {tab === "locacao-pagina" && <LocacaoPageTab onExpired={expired} />}
       {tab === "paginas" && <PaginasAdmin onExpired={expired} />}
+      {tab === "banners-texto" && <TextBannersTab services={services} onExpired={expired} />}
       {tab === "banners" && <BannersTab products={products} onExpired={expired} />}
       {/* Combo não tem saldo próprio: o estoque é o dos itens. Produto com variação tem uma linha por opção. */}
       {tab === "estoque" && (

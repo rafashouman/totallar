@@ -1569,3 +1569,54 @@
   .bannerCard { grid-template-columns: 120px minmax(0, 1fr) auto; }
   .bannerTools { grid-column: auto; align-self: start; }
 }
+
+/* ——— Banners de texto: um cartão por banner */
+.textCard { border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); }
+.textCard[open] { border-color: var(--accent); }
+
+.textCard summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.textCard summary::-webkit-details-marker { display: none; }
+.textCard summary:focus-visible { outline: 3px solid var(--hazard); outline-offset: 2px; border-radius: 10px; }
+.textCard summary > svg { flex: none; transition: transform 0.15s ease; }
+.textCard[open] summary > svg { transform: rotate(180deg); }
+.textCard form { display: grid; gap: 14px; padding: 16px; border-top: 1px solid var(--line); }
+
+.textCardName { display: grid; flex: 1; min-width: 0; }
+.textCardName b { font-size: 1.05rem; }
+.textCardName small { overflow: hidden; color: var(--muted); font-size: 0.88rem; text-overflow: ellipsis; white-space: nowrap; }
+
+.textCardStatus {
+  flex: none;
+  max-width: 45%;
+  padding: 3px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.textCardStatus[data-on] { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); }
+.textSection { margin: 10px 0 -6px; font-size: 1.05rem; font-weight: 800; }
+.textStat { display: grid; gap: 10px; align-content: start; }
+
+/* Os três banners em ordem: cartão e, ao lado, mostrar ou esconder e as setas */
+.textList { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.textList li { display: grid; gap: 8px; }
+.textList li[data-off] .textCardName { opacity: 0.55; }
+.textTools { display: flex; justify-content: flex-end; gap: 6px; }
+
+@media (min-width: 760px) {
+  .textList li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .textTools { padding-top: 11px; }
+  .textTools button:first-child { min-width: 132px; }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -145,8 +145,21 @@ function HeaderSearch() {
 
 /** `categories`: o menu já montado (`menuTree`), na ordem do painel. */
 export function StoreHeader({ categories, pages }: { categories: readonly MenuItem[]; pages: readonly PageLink[] }) {
+  const ref = useRef<HTMLElement>(null);
+
+  // O menu quebra em mais linhas conforme as categorias: o topo da home usa a altura real para caber no resto da tela.
+  useLayoutEffect(() => {
+    const header = ref.current;
+    if (!header) return;
+    const measure = () => document.documentElement.style.setProperty("--header-h", `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <header className={s.header}>
+    <header ref={ref} className={s.header}>
       <div className={s.headerInner}>
         <Link href={STORE.basePath || "/"} className={s.brand} aria-label={STORE.logo ? `${STORE.name}, início do catálogo` : undefined}>
           <Brand />

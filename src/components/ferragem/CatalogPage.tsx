@@ -1,42 +1,81 @@
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, MessageCircle } from "lucide-react";
+import { ArrowDown, ArrowUpRight, MessageCircle, Motorbike } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import { getHeroSlides } from "@/lib/banner-settings";
 import { getCatalog } from "@/lib/ferragem-catalog";
 import { getCategories } from "@/lib/ferragem-categories";
 import { getPageServices } from "@/lib/ferragem-services";
-import { getRentalPage, getRentals } from "@/lib/rentals";
-import { getServicesPage } from "@/lib/services-page";
+import { getHomeTexts } from "@/lib/home-texts";
+import { getRentals } from "@/lib/rentals";
 import { STORE, departments, isIn, quickDepartments, siteUrl, productPath, storeWhatsApp, subcategoriesOf, type Category } from "./catalog-data";
 import { CatalogBrowser } from "./CatalogBrowser";
 import { HeroCarousel } from "./HeroCarousel";
 import { HeroTextCarousel } from "./HeroTextCarousel";
+import { fillProducts, type TextBannerKey } from "./home-model";
 import { CategoryIcon } from "./ProductArt";
 import { RentalHeroSlide } from "./RentalHero";
-import { ServicesHeroSlide } from "./ServicesHero";
+import { ServicesHeroSlide, ServicesTitle } from "./ServicesHero";
 import s from "./ferragem.module.css";
 
 const SITE = siteUrl;
-
-const TICKER_BASE = ["À vista no Pix", `Até ${STORE.maxInstallments}x no cartão`, "Pedido pronto no WhatsApp"];
 
 /** Página do catálogo: todas as categorias (sem `category`) ou uma delas. */
 export async function CatalogPage({ category }: { category?: Category }) {
   const PRODUCTS = await getCatalog();
   const allCategories = await getCategories();
   const CATEGORIES = departments(allCategories);
+  const home = await getHomeTexts();
+  const automatic = [String(PRODUCTS.length), String(CATEGORIES.length), `${STORE.maxInstallments}x`];
+  const stats = home.stats.map((stat, index) => ({ label: stat.label, value: stat.value || automatic[index] })).filter((stat) => stat.label);
   const QUICK = category ? [] : quickDepartments(allCategories, PRODUCTS);
-  const TICKER = [...TICKER_BASE, ...CATEGORIES.map((item) => item.name)];
+  const TICKER = [...home.ticker, ...CATEGORIES.map((item) => item.name)];
   const subcategories = category ? subcategoriesOf(allCategories, category.slug) : [];
   // Produto com várias categorias aparece em todas; a principal continua sendo a do link de navegação.
   const products = category ? PRODUCTS.filter((product) => isIn(product, category.slug, allCategories)) : PRODUCTS;
   const path = category ? `${STORE.basePath}/categoria/${category.slug}` : (STORE.basePath || "/");
   const slides = category ? [] : await getHeroSlides();
-  const [servicesPage, pageServices] = category ? [null, []] : await Promise.all([getServicesPage(), getPageServices()]);
-  const showServices = Boolean(servicesPage?.home && pageServices.length > 0);
-  const [rentalPage, rentals] = category ? [null, []] : await Promise.all([getRentalPage(), getRentals()]);
-  const showRentals = Boolean(rentalPage?.home && rentals.length > 0);
+  const [pageServices, rentals] = category ? [[], []] : await Promise.all([getPageServices(), getRentals()]);
+  // Banners de texto na ordem do painel. Escondido, ou sem serviço ou ferramenta na loja, fica de fora.
+  const textBanner: Record<TextBannerKey, { label: string; show: boolean; slide: ReactNode }> = {
+    catalog: {
+      label: "Catálogo", show: home.showCatalog, slide: (
+        <div key="catalog">
+          {home.kicker && <p className={s.kicker}><span aria-hidden="true">{"//"}</span> {fillProducts(home.kicker, PRODUCTS.length)}</p>}
+          <ServicesTitle lines={home.title.map((text) => fillProducts(text, PRODUCTS.length))} as="h1" id="titulo-catalogo" />
+          {home.lead && <p className={s.lead}>{fillProducts(home.lead, PRODUCTS.length)}</p>}
+          <div className={s.ctaRow}>
+            <a href="#produtos" className={s.cta}>
+              <span>{home.cta}</span>
+              <span className={s.ctaArrow} aria-hidden="true"><ArrowDown size={20} /></span>
+            </a>
+            {home.contact && (
+              <a className={s.ctaGhost} href={storeWhatsApp(`Olá! Vim pelo catálogo da ${STORE.name} e quero tirar uma dúvida.`)} target="_blank" rel="noopener noreferrer">
+                <MessageCircle size={18} aria-hidden="true" />
+                <span>{home.contact}</span>
+                <span className={s.srOnly}> pelo WhatsApp (abre em nova aba)</span>
+              </a>
+            )}
+          </div>
+          {stats.length > 0 && (
+            <dl className={s.stats}>
+              {stats.map(({ label, value }, index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}
+            </dl>
+          )}
+        </div>
+      ),
+    },
+    services: { label: "Serviços", show: home.services.show && pageServices.length > 0, slide: <ServicesHeroSlide key="services" page={home.services} services={pageServices} /> },
+    rentals: { label: "Locação", show: home.rentals.show && rentals.length > 0, slide: <RentalHeroSlide key="rentals" page={home.rentals} rentals={rentals} /> },
+  };
+  const textBanners = category ? [] : home.order.map((key) => textBanner[key]).filter((banner) => banner.show);
+  const notice = home.notice.show && home.notice.title ? (
+    <p className={s.heroNotice}>
+      <span className={s.heroNoticeIcon} aria-hidden="true"><Motorbike size={24} strokeWidth={1.8} /></span>
+      <span><b>{home.notice.title}</b>{home.notice.text && <small>{home.notice.text}</small>}</span>
+    </p>
+  ) : null;
   const categoryIndex = category ? CATEGORIES.findIndex((item) => item.slug === category.slug) + 1 : 0;
 
   return (
@@ -80,45 +119,12 @@ export async function CatalogPage({ category }: { category?: Category }) {
         <>
           <section className={s.banner} aria-labelledby="titulo-catalogo">
             <div className={s.blueprint} aria-hidden="true" />
-            <div className={s.bannerGrid}>
+            <div className={s.bannerGrid} data-solo={textBanners.length === 0 || undefined}>
               <div className={s.bannerContent}>
-                <HeroTextCarousel
-                  labels={["Catálogo", ...(showServices ? ["Serviços"] : []), ...(showRentals ? ["Locação"] : [])]}
-                  slides={[
-                    <div key="catalogo">
-                      <p className={s.kicker}>
-                        <span aria-hidden="true">{"//"}</span> Catálogo {STORE.name} · {PRODUCTS.length} produtos
-                      </p>
-                      <h1 id="titulo-catalogo" className={s.title}>
-                        <span className={s.titleLine}>Tudo pra</span>{" "}
-                        <span className={s.titleHot}>obra</span>{" "}
-                        <span className={s.titleOutline}>e pra casa.</span>
-                      </h1>
-                      <p className={s.lead}>
-                        Ferramentas, material elétrico e hidráulico, tintas e construção. Veja o preço à vista e parcelado e
-                        mande o produto para a loja ou para quem vai comprar com você.
-                      </p>
-                      <div className={s.ctaRow}>
-                        <a href="#produtos" className={s.cta}>
-                          <span>Ver produtos</span>
-                          <span className={s.ctaArrow} aria-hidden="true"><ArrowDown size={20} /></span>
-                        </a>
-                        <a className={s.ctaGhost} href={storeWhatsApp(`Olá! Vim pelo catálogo da ${STORE.name} e quero tirar uma dúvida.`)} target="_blank" rel="noopener noreferrer">
-                          <MessageCircle size={18} aria-hidden="true" />
-                          <span>Falar com a loja</span>
-                          <span className={s.srOnly}> pelo WhatsApp (abre em nova aba)</span>
-                        </a>
-                      </div>
-                      <dl className={s.stats}>
-                        <div><dt>Produtos</dt><dd>{PRODUCTS.length}</dd></div>
-                        <div><dt>Categorias</dt><dd>{CATEGORIES.length}</dd></div>
-                        <div><dt>No cartão</dt><dd>{STORE.maxInstallments}x</dd></div>
-                      </dl>
-                    </div>,
-                    ...(showServices && servicesPage ? [<ServicesHeroSlide key="servicos" page={servicesPage} services={pageServices} />] : []),
-                    ...(showRentals && rentalPage ? [<RentalHeroSlide key="locacao" page={rentalPage} rentals={rentals} />] : []),
-                  ]}
-                />
+                {!home.showCatalog && <h1 id="titulo-catalogo" className={s.srOnly}>{STORE.name}: {STORE.tagline.toLowerCase()}</h1>}
+                {textBanners.length > 0
+                  ? <HeroTextCarousel notice={notice} labels={textBanners.map((banner) => banner.label)} slides={textBanners.map((banner) => banner.slide)} />
+                  : notice}
               </div>
               {slides.length > 0 ? (
                 <HeroCarousel slides={slides} />

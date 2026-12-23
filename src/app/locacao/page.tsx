@@ -38,7 +38,7 @@ export default async function Page() {
       <section className={`${s.banner} ${v.hero}`} aria-labelledby="titulo-locacao">
         <div className={s.blueprint} aria-hidden="true" />
         <div className={v.heroSolo}>
-          <p className={s.kicker}><span aria-hidden="true">{"//"}</span> Locação de ferramentas · {STORE.name}</p>
+          <p className={s.kicker}><span aria-hidden="true">{"//"}</span> {[page.kicker, STORE.name].filter(Boolean).join(" · ")}</p>
           <ServicesTitle lines={page.title} as="h1" id="titulo-locacao" />
           {page.lead && <p className={s.lead}>{page.lead}</p>}
           <div className={s.ctaRow}>

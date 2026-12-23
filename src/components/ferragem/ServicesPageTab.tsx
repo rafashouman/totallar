@@ -11,11 +11,11 @@ import s from "./ferragem.module.css";
 import p from "./painel.module.css";
 
 /** No formulário o título é texto livre, uma frase por linha. */
-type Form = { title: string; lead: string; cta: string; home: boolean };
+type Form = { kicker: string; title: string; lead: string };
 
-const toForm = (page: ServicesPage): Form => ({ title: page.title.join("\n"), lead: page.lead, cta: page.cta, home: page.home });
+const toForm = (page: ServicesPage): Form => ({ kicker: page.kicker, title: page.title.join("\n"), lead: page.lead });
 
-/** Texto do banner da home e do topo da página /servicos. Os serviços listados vêm da aba Serviços. */
+/** Texto do topo da página /servicos. Os serviços listados vêm da aba Serviços. */
 export function ServicesPageTab({ services, onServices, onExpired }: {
   services: readonly AdminService[] | null;
   onServices: () => void;
@@ -55,7 +55,7 @@ export function ServicesPageTab({ services, onServices, onExpired }: {
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!form!.title.trim()) { setError("Escreva o título do banner (uma frase por linha)."); return; }
+    if (!form!.title.trim()) { setError("Escreva o título da página (uma frase por linha)."); return; }
     setBusy(true);
     setError("");
     try {
@@ -66,7 +66,7 @@ export function ServicesPageTab({ services, onServices, onExpired }: {
       }
       setSaved(toForm(result.page));
       setForm(toForm(result.page));
-      setNotice("Salvo. A home e a página de serviços já mostram o texto novo.");
+      setNotice("Salvo. A página de serviços já mostra o texto novo.");
     } catch {
       setError("Sem conexão. Tente de novo.");
     } finally {
@@ -80,8 +80,8 @@ export function ServicesPageTab({ services, onServices, onExpired }: {
         <div>
           <h2 id="gestao-pagina-servicos" className={g.title}>Página de serviços</h2>
           <p className={g.sub}>
-            Este texto aparece como banner no topo da página inicial, com o botão para a página de serviços, e no começo dessa página.
-            Os serviços listados são os da aba Serviços que estão na loja.
+            Texto do começo da página de serviços. Os serviços listados são os da aba Serviços que estão na loja.
+            O banner da página inicial é editado em Banners, na parte de texto.
           </p>
         </div>
         <div className={g.formActions}>
@@ -90,24 +90,20 @@ export function ServicesPageTab({ services, onServices, onExpired }: {
       </div>
 
       <div className={g.productForm}>
-        <h3>Banner e topo da página</h3>
+        <h3>Topo da página</h3>
         <div className={g.formGrid}>
+          <label className={g.wide}>
+            Linha pequena de cima
+            <input value={form.kicker} maxLength={L.kicker} onChange={(e) => edit({ kicker: e.target.value })} />
+          </label>
           <label className={g.wide}>
             Título (uma frase por linha, até {L.titleLines})
             <textarea rows={3} value={form.title} onChange={(e) => edit({ title: e.target.value })} placeholder={"Você escolhe.\nA gente entrega.\nNossos parceiros instalam."} />
-            <small>A 2ª linha fica em laranja e as seguintes em contorno, como no banner da loja. Até {L.titleLine} letras por linha.</small>
+            <small>A 2ª linha fica em laranja e as seguintes em contorno. Até {L.titleLine} letras por linha.</small>
           </label>
           <label className={g.wide}>
             Texto
             <textarea rows={2} value={form.lead} maxLength={L.lead} onChange={(e) => edit({ lead: e.target.value })} />
-          </label>
-          <label>
-            Texto do botão
-            <input value={form.cta} maxLength={L.cta} onChange={(e) => edit({ cta: e.target.value })} placeholder="Conheça nossos serviços" />
-          </label>
-          <label className={g.check}>
-            <input type="checkbox" checked={form.home} onChange={(e) => edit({ home: e.target.checked })} />
-            Mostrar como banner na página inicial (alterna com o banner do catálogo)
           </label>
         </div>
         {error && <p className={s.fieldError} role="alert">{error}</p>}
@@ -124,7 +120,7 @@ export function ServicesPageTab({ services, onServices, onExpired }: {
           <p className={g.sub}>
             {shown.length
               ? "Na ordem da aba Serviços. Para mudar nome, ícone, preço ou o que está incluído, edite lá."
-              : "Nenhum serviço na loja ainda: sem serviço, o banner não aparece na home e a página fica com um aviso. Cadastre na aba Serviços."}
+              : "Nenhum serviço na loja ainda: sem serviço, a página fica com um aviso e o banner não aparece na página inicial. Cadastre na aba Serviços."}
           </p>
         </div>
         <button type="button" className={p.ghost} onClick={onServices}>Editar os serviços</button>

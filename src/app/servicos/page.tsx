@@ -64,7 +64,7 @@ export default async function Page() {
         <div className={s.blueprint} aria-hidden="true" />
         <div className={v.heroGrid}>
           <div>
-            <p className={s.kicker}><span aria-hidden="true">{"//"}</span> Serviços com parceiros · {STORE.name}</p>
+            <p className={s.kicker}><span aria-hidden="true">{"//"}</span> {[page.kicker, STORE.name].filter(Boolean).join(" · ")}</p>
             <ServicesTitle lines={page.title} as="h1" id="titulo-servicos" />
             {page.lead && <p className={s.lead}>{page.lead}</p>}
             <div className={s.ctaRow}>

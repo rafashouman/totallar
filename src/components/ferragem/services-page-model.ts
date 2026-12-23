@@ -1,5 +1,5 @@
 /**
- * Página de serviços (/servicos) e o banner de texto dela na home. O texto vem de Painel > Serviços > Página de serviços;
+ * Página de serviços (/servicos). O texto do topo vem de Painel > Páginas > Página de serviços (o do banner da home fica em home-model.ts);
  * os serviços mostrados são os ativos de Painel > Serviços > Serviços. Regras valendo no navegador e no servidor.
  */
 
@@ -17,16 +17,14 @@ export const SERVICE_ICON_LABELS: Record<ServiceIconKey, string> = {
 
 export const isServiceIcon = (value: unknown): value is ServiceIconKey => SERVICE_ICON_KEYS.includes(value as ServiceIconKey);
 
-export const SERVICES_PAGE_LIMITS = { titleLines: 4, titleLine: 40, lead: 260, cta: 32 } as const;
+export const SERVICES_PAGE_LIMITS = { kicker: 60, titleLines: 4, titleLine: 40, lead: 260 } as const;
 
 export type ServicesPage = {
+  /** Linha pequena acima do título. Vazia, some. */
+  kicker: string;
   /** Frases do título, uma por linha: a 2ª fica em laranja e as seguintes em contorno. */
   title: string[];
   lead: string;
-  /** Texto do botão do banner da home. */
-  cta: string;
-  /** Mostra o banner de texto no topo da home. */
-  home: boolean;
 };
 
 /** Serviço como /servicos e a página dele mostram (só os ativos, na ordem do painel). */
@@ -38,10 +36,9 @@ export type PageService = {
 };
 
 export const DEFAULT_SERVICES_PAGE: ServicesPage = {
+  kicker: "Serviços com parceiros",
   title: ["Você escolhe.", "A gente entrega.", "Nossos parceiros instalam."],
   lead: "Conte com nossos parceiros de confiança para instalar seus produtos. Mais comodidade e menos preocupação para você e sua família.",
-  cta: "Conheça nossos serviços",
-  home: true,
 };
 
 /** Modelos para começar um serviço novo no painel: só falta o preço. */
@@ -81,9 +78,9 @@ export function parseServicesPage(value: unknown): ServicesPage {
     .filter(Boolean)
     .slice(0, L.titleLines);
   return {
+    // Texto gravado antes de este campo existir: vale o inicial.
+    kicker: typeof raw.kicker === "string" ? line(raw.kicker, L.kicker) : DEFAULT_SERVICES_PAGE.kicker,
     title: title.length ? title : DEFAULT_SERVICES_PAGE.title,
     lead: line(raw.lead, L.lead),
-    cta: line(raw.cta, L.cta) || DEFAULT_SERVICES_PAGE.cta,
-    home: raw.home !== false,
   };
 }

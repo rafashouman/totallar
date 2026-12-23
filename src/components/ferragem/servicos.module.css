@@ -1,10 +1,18 @@
 /* Banners de texto da home e página de serviços com parceiros. Usa as cores e fontes de .page (ferragem.module.css). */
 
 /* ——— Carrossel de texto do topo da home */
-.textCarousel { min-width: 0; }
+.textCarousel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
 
 .textSlides {
   display: grid;
+  flex: 1 0 auto;
+  align-content: center;
+  container-type: inline-size;
   touch-action: pan-y;
 }
 
@@ -29,14 +37,14 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 28px;
+  margin-top: 4px;
 }
 
 .textDot {
   display: grid;
   gap: 6px;
   flex: 0 1 150px;
-  min-height: 44px;
+  min-height: 38px;
   padding: 6px 0;
   border: 0;
   background: none;
@@ -97,32 +105,37 @@
 
 /* Título em linhas (banner de serviços e topo de /servicos): menor que o do catálogo, pois as frases são longas. */
 .title:is(h1, h2) { font-size: clamp(2.1rem, 5.6vw, 4.3rem); line-height: 0.95; }
+/* No banner da home cabe na tela: a letra segue a altura livre (--h) e a frase mais longa (--len), uma linha por frase. */
+.textSlide .title:is(h1, h2) { font-size: clamp(1.25rem, min(var(--h) * var(--title-h), 100cqi / (var(--len) * 0.595)), 4.75rem); line-height: 1; letter-spacing: -0.022em; word-spacing: 0.05em; }
+.textSlide .titleRow + .titleRow { margin-top: 0.1em; }
 .titleRow { display: block; }
 .titleRow + .titleRow { margin-top: 0.04em; }
 
-/* Serviços em destaque no banner */
+/* Serviços em destaque no banner: três colunas iguais. No celular somem para o banner caber na tela. */
 .heroChips {
-  display: flex;
-  flex-wrap: wrap;
+  display: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin: 28px 0 0;
-  padding: 18px 0 0;
+  margin: clamp(12px, 2.6svh, 26px) 0 0;
+  padding: 12px 0 0;
   border-top: 1px solid var(--line);
   list-style: none;
 }
 
 .heroChips a {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 4px 14px 4px 4px;
+  gap: 8px;
+  height: 100%;
+  min-height: 46px;
+  padding: 4px 8px 4px 5px;
   border: 1px solid var(--line-2);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--panel);
   color: var(--ink);
-  font-size: 0.9rem;
+  font-size: 0.78rem;
   font-weight: 700;
+  line-height: 1.2;
   text-decoration: none;
   transition: border-color 0.2s, transform 0.2s var(--ease);
 }
@@ -132,11 +145,16 @@
 .heroChipIcon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+
+@media (min-width: 900px) {
+  .heroChips { display: grid; }
 }
 
 /* ——— Página /servicos: topo */

@@ -39,6 +39,7 @@ A aplicação é um catálogo de casa e construção com carrinho, atendimento p
 | Painel | Pedidos, Vendas, Relatórios, Produtos, Estoque, Entregas, Pagamento e Clientes |
 | Produtos | Cadastro individual, duplicação, ativação, exclusão, CSV e fotos em lote; várias fotos por produto, com escolha da principal |
 | Banners | Seleção, ordem, foto e chamada dos produtos do carrossel da home |
+| Banners de texto | Catálogo, serviços e locação, aviso de entrega e faixa rolante |
 | Comercial | Edição e lançamento de pedidos pela loja, descontos, fechamento e estorno |
 | Integrações | Links do WhatsApp, ViaCEP, Google Maps e e-mail opcional pela Resend |
 
@@ -185,7 +186,7 @@ O projeto usa `@tailwindcss/turbopack` como loader de `globals.css` tanto na con
 | `ferragem_estoque_mov` | SKU, quantidade, motivo e data |
 | `ferragem_clientes` | E-mail, perfil, endereço, credenciais derivadas, consentimento e recuperação |
 | `ferragem_sessoes` | Resumo do token, cliente, versão de autenticação e expiração |
-| `ferragem_config` | `_id` `entrega`, `pagamento` ou `banners`, valor e atualização |
+| `ferragem_config` | `_id` `entrega`, `pagamento`, `banners` ou `home-textos`, valor e atualização |
 | `ferragem_ceps` | `_id` = CEP; endereço consultado e expiração |
 | `ferragem_limites` | Chave derivada, contador de tentativas e expiração |
 
@@ -279,6 +280,8 @@ O Sharp corrige orientação, reduz para caber em 1600 × 1600 px sem ampliar, a
 O produto guarda a foto principal em `image` e, quando há duas ou mais, a lista completa em `images` (até 8, incluindo a principal). Cards, carrinho e imagem OpenGraph usam `image`; a página do produto mostra a principal primeiro (`productPhotos`), em carrossel com lupa e tela cheia com zoom (`ProductGallery`). A coluna `foto` do CSV e o envio em lote trocam apenas a principal.
 
 O carrossel da home é montado em `src/lib/banner-settings.ts` a partir do documento `banners` de `ferragem_config` (até 8 itens: `slug`, `image`, `label`, `fill`), com cache pela tag `ferragem-banners`. Produto inativo, apagado ou sem foto é ignorado; sem itens ou sem banco, a home mostra a foto fixa `hero-obra.webp`.
+
+Os textos do topo vêm de `src/lib/home-texts.ts` (documento `home-textos` de `ferragem_config`, tag `ferragem-home-textos`), com os valores iniciais e limites em `home-model.ts`. Os banners de serviços e de locação têm texto próprio; enquanto não há um gravado, vale o da página, e salvar a página antes guarda o texto atual do banner (`detachBanners`). O hero ocupa o que sobra da tela: `StoreHeader` mede o cabeçalho e grava `--header-h` no `<html>`; `.banner` calcula `--h` a partir dela, e o título usa `--h` e `--len` (letras da frase mais longa) para definir o tamanho da letra.
 
 No lote, o nome do arquivo sem extensão deve ser o SKU; são processados até os primeiros 300 arquivos da seleção. A foto antiga é removida apenas quando nenhum produto a utiliza. O upload individual sem SKU grava a imagem antes de salvar o formulário; não há limpeza periódica de uploads abandonados implementada.
 

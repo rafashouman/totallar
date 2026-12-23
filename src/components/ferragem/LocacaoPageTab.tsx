@@ -7,10 +7,10 @@ import g from "@/components/gestao/gestao.module.css";
 import { RENTAL_PAGE_LIMITS as L, type RentalPage } from "./rental-model";
 
 /** No formulário, título e informações são texto livre, um item por linha. */
-type Form = { title: string; lead: string; cta: string; info: string; home: boolean };
-const toForm = (page: RentalPage): Form => ({ title: page.title.join("\n"), lead: page.lead, cta: page.cta, info: page.info.join("\n"), home: page.home });
+type Form = { kicker: string; title: string; lead: string; cta: string; info: string };
+const toForm = (page: RentalPage): Form => ({ kicker: page.kicker, title: page.title.join("\n"), lead: page.lead, cta: page.cta, info: page.info.join("\n") });
 
-/** Texto do banner de locação na home, do topo de /locacao e das informações importantes. */
+/** Texto do topo de /locacao e das informações importantes. */
 export function LocacaoPageTab({ onExpired }: { onExpired: () => void }) {
   const [saved, setSaved] = useState<Form | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -48,7 +48,7 @@ export function LocacaoPageTab({ onExpired }: { onExpired: () => void }) {
       if (!page) { onExpired(); return; }
       setSaved(toForm(page));
       setForm(toForm(page));
-      setNotice("Salvo. A home e a página de locação mostram o texto novo em até 1 minuto.");
+      setNotice("Salvo. A página de locação já mostra o texto novo.");
     } catch {
       setNotice("Não foi possível salvar. Tente de novo.");
     } finally {
@@ -61,12 +61,13 @@ export function LocacaoPageTab({ onExpired }: { onExpired: () => void }) {
       <div className={g.moduleHead}>
         <div>
           <h2 id="gestao-pagina-locacao" className={g.title}>Página de locação</h2>
-          <p className={g.sub}>Texto do banner na página inicial, do topo da página de locação e das informações importantes. Sem ferramenta na loja, o banner não aparece.</p>
+          <p className={g.sub}>Texto do começo da página de locação e das informações importantes. O banner da página inicial é editado em Banners, na parte de texto.</p>
         </div>
         <a className={g.ghost} href="/locacao" target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Ver a página<span className={g.srOnly}> (abre em nova aba)</span></a>
       </div>
       <div className={g.productForm}>
         <div className={g.formGrid}>
+          <label className={g.wide}>Linha pequena de cima<input maxLength={L.kicker} value={form.kicker} onChange={(e) => edit({ kicker: e.target.value })} /></label>
           <label className={g.wide}>
             Título (uma frase por linha, até {L.titleLines})
             <textarea rows={3} value={form.title} onChange={(e) => edit({ title: e.target.value })} />
@@ -74,7 +75,6 @@ export function LocacaoPageTab({ onExpired }: { onExpired: () => void }) {
           </label>
           <label className={g.wide}>Texto<textarea rows={2} maxLength={L.lead} value={form.lead} onChange={(e) => edit({ lead: e.target.value })} /></label>
           <label>Texto do botão<input maxLength={L.cta} value={form.cta} onChange={(e) => edit({ cta: e.target.value })} /></label>
-          <label className={g.check}><input type="checkbox" checked={form.home} onChange={(e) => edit({ home: e.target.checked })} />Mostrar como banner na página inicial</label>
           <label className={g.wide}>Informações importantes (uma por linha, até {L.info})<textarea rows={9} value={form.info} onChange={(e) => edit({ info: e.target.value })} /></label>
         </div>
         <p className={g.notice} role="status">{notice}</p>
