@@ -272,7 +272,7 @@ O link mostra os dados atuais do pedido: se você editar os valores depois, eles
 | **Custo** | Valor pago pela loja; ajuda no cálculo da margem e não aparece ao comprador |
 | **Peso em kg** | Informação do produto, como `1,5` |
 | **Código de barras** | Número de 8 a 14 dígitos, se houver |
-| **Resumo** | Explicação curta para facilitar a escolha |
+| **Resumo** | Explicação curta para facilitar a escolha, com até 480 caracteres (o contador fica embaixo do campo) |
 | **Descrição completa** | Detalhes adicionais opcionais |
 | **Especificações** | Uma por linha, como `Material: Aço` e `Tamanho: 8 polegadas`; até 12 linhas |
 | **Produto pesado ou volumoso** | Marque para aplicar o frete de produto pesado quando houver entrega |

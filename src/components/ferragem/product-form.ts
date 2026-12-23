@@ -5,7 +5,7 @@
 import { STORE, optionKey, productPhotos, type Category, type ComboPart, type Product, type VariationOption } from "./catalog-data";
 
 export const LIMITS = {
-  name: 90, brand: 40, unit: 20, badge: 24, summary: 240, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99,
+  name: 90, brand: 40, unit: 20, badge: 24, summary: 480, description: 3000, specs: 12, specText: 60, image: 160, images: 5, sku: 11, maxPrice: 99_999_99,
   moreCategories: 10, together: 8, comboParts: 10, comboQty: 99, services: 10, options: 30, optionText: 30,
 } as const;
 

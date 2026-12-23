@@ -2663,14 +2663,11 @@
   .heroNotice b { font-size: 0.84rem; }
 }
 
-/* Celular baixo: sem espaço para a foto grande, o mini-banner (que tem a foto do produto) fica sozinho. */
-@media (max-width: 899px) and (max-height: 859px) {
-  .bannerMedia[data-carousel] .bannerPhoto,
-  .bannerMedia[data-carousel] .tape,
-  .bannerMedia[data-carousel] .ruler { display: none; }
-  .bannerMedia[data-carousel] { justify-content: flex-end; }
-  .bannerMedia { min-height: 110px; }
-  .bannerMedia[data-carousel] .deal { width: 100%; max-width: none; margin: 0; }
+/* Mini-banner compacto no celular: sobra altura para a foto grande */
+@media (max-width: 599px), (max-width: 899px) and (max-height: 799px) {
+  .bannerMedia[data-carousel] .deal { width: 100%; max-width: none; margin-inline: 0; }
+  .bannerPhoto .heroShot { inset: 30px 16px 34px 28px; }
+  .bannerPhoto .heroSlide[data-fill] .heroShot { inset: 0; }
   .bannerMedia .dealHead { padding: 4px 4px 4px 10px; }
   .bannerMedia .dealBody { grid-template-columns: 58px minmax(0, 1fr) auto; padding: 7px 10px; }
   .bannerMedia .dealThumb { width: 58px; height: 58px; }
@@ -2678,6 +2675,29 @@
   .bannerMedia .dealPrices { flex-wrap: nowrap; white-space: nowrap; }
   .bannerMedia .dealPrices s { font-size: 0.76rem; }
   .bannerMedia .dealPrices strong { font-size: 1.15rem; }
+}
+
+/* Celular baixo: sem espaço para a foto grande, o mini-banner (que tem a foto do produto) fica sozinho. */
+@media (max-width: 899px) and (max-height: 799px) {
+  .bannerMedia[data-carousel] .bannerPhoto,
+  .bannerMedia[data-carousel] .ruler { display: none; }
+  /* A fita zebrada continua, atravessada na borda de cima do mini-banner. */
+  .bannerGrid:not([data-solo]) .bannerMedia[data-carousel] .tape {
+    position: relative;
+    top: auto;
+    right: auto;
+    left: auto;
+    z-index: 1;
+    flex: none;
+    height: 16px;
+    margin: 0 -24px -5px;
+    background: repeating-linear-gradient(-45deg, var(--hazard) 0 12px, #14100a 12px 24px);
+    rotate: -2deg;
+    box-shadow: 0 6px 16px rgb(0 0 0 / 30%);
+  }
+  .bannerMedia[data-carousel] { justify-content: flex-end; }
+  .bannerMedia { min-height: 110px; }
+  .bannerMedia[data-carousel] .deal { margin: 0; }
 }
 
 /* Celular bem baixo: folgas menores para a letra do título não precisar encolher */
@@ -2695,7 +2715,8 @@
 }
 
 /* Tablet em pé e celular alto: a fita sobre a foto não encosta nos controles dos banners de texto */
-@media (max-width: 899px) and (min-height: 860px) {
+@media (max-width: 899px) and (min-height: 800px) {
+  .banner { --title-h: 0.06; }
   .bannerGrid { gap: 28px; }
   .bannerMedia .tape { rotate: -3deg; }
 }
@@ -2705,6 +2726,7 @@
 .bannerGrid[data-solo] .bannerMedia .tape { rotate: -2deg; }
 
 @media (max-width: 380px) {
+  .banner { --title-h: 0.057; }
   .bannerGrid { gap: 6px; padding: 5px 0; }
   .bannerContent .lead { font-size: 0.79rem; }
   .heroNotice b { font-size: 0.74rem; }

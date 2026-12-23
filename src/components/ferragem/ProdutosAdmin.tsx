@@ -288,7 +288,7 @@ export function ProdutosAdmin({ products, categories: loadedCategories, services
                 <label>Estoque mínimo (opcional)<input inputMode="numeric" maxLength={5} value={stock.min} onChange={(e) => setStock({ ...stock, min: e.target.value.replace(/\D/g, "") })} />{varied && <small>Vale para cada opção.</small>}</label>
               </>
             )}
-            <label className={g.wide}>Resumo<textarea rows={2} value={editing.input.summary} maxLength={LIMITS.summary} onChange={(e) => update("summary", e.target.value)} />{err("summary")}</label>
+            <label className={g.wide}>Resumo<textarea rows={4} value={editing.input.summary} maxLength={LIMITS.summary} onChange={(e) => update("summary", e.target.value)} /><small>{editing.input.summary.length} de {LIMITS.summary} caracteres{editing.input.summary.length >= LIMITS.summary && " · limite atingido"}</small>{err("summary")}</label>
             <label className={g.wide}>Descrição completa (opcional)<textarea rows={4} value={editing.input.description} maxLength={LIMITS.description} onChange={(e) => update("description", e.target.value)} />{err("description")}</label>
             <label className={g.wide}>Especificações (uma por linha, &quot;Nome: valor&quot;)<textarea rows={4} value={editing.input.specs} onChange={(e) => update("specs", e.target.value)} placeholder={"Peso: 23 g\nCura: 10 min"} />{err("specs")}</label>
             <label className={g.check}><input type="checkbox" checked={editing.input.heavy} onChange={(e) => update("heavy", e.target.checked)} />Produto pesado ou volumoso (cobra o frete da entrega)</label>
